@@ -170,8 +170,7 @@ export class HandbookSearchScreen extends Component<{}, HandbookSearchState> {
   };
 
   handleArticlePress = (articleId: string) => {
-    console.log('[HandbookSearch] Article pressed:', articleId);
-    // TODO: Navigate to article detail
+    router.push(`/handbook-article/${articleId}` as any);
   };
 
   render() {
