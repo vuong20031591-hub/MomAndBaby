@@ -1,0 +1,2 @@
+export { PregnancyInfoScreen } from './PregnancyInfoScreen';
+
