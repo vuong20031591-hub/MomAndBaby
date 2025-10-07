@@ -8,6 +8,12 @@ export default function OTPRoute() {
     password?: string;
     sessionId?: string;
     role?: string;
+    isSocialLogin?: string;
+    provider?: string;
+    socialId?: string;
+    name?: string;
+    email?: string;
+    avatar?: string;
   }>();
 
   return (
@@ -17,6 +23,12 @@ export default function OTPRoute() {
       password={params.password}
       sessionId={params.sessionId}
       role={params.role}
+      isSocialLogin={params.isSocialLogin}
+      provider={params.provider}
+      socialId={params.socialId}
+      name={params.name}
+      email={params.email}
+      avatar={params.avatar}
     />
   );
 }

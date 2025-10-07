@@ -3,7 +3,7 @@
 # Aubook API Test Script
 # Test all API endpoints
 
-BASE_URL="http://localhost:5000"
+BASE_URL="http://localhost:5001"
 API_URL="$BASE_URL/api"
 
 # Colors

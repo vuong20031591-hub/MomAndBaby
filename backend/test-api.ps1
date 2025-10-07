@@ -1,7 +1,7 @@
 # Aubook API Test Script (PowerShell)
 # Test all API endpoints
 
-$BaseUrl = "http://localhost:5000"
+$BaseUrl = "http://localhost:5001"
 $ApiUrl = "$BaseUrl/api"
 
 # Variables

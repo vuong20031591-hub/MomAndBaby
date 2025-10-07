@@ -78,6 +78,19 @@ const socialLoginSchema = Joi.object({
   appVersion: Joi.string().optional(),
 });
 
+const completeSocialLoginSchema = Joi.object({
+  socialId: Joi.string().required(),
+  provider: Joi.string().valid('google', 'apple').required(),
+  phone: schemas.phone,
+  sessionId: Joi.string().required(),
+  otp: Joi.string().length(6).required(),
+  // Device info (optional)
+  platform: Joi.string().valid('ios', 'android', 'web').optional(),
+  deviceId: Joi.string().optional(),
+  deviceName: Joi.string().optional(),
+  appVersion: Joi.string().optional(),
+});
+
 // Routes
 router.post(
   '/send-otp',
@@ -132,6 +145,13 @@ router.post(
   authLimiter,
   validateBody(socialLoginSchema),
   authController.socialLogin
+);
+
+router.post(
+  '/complete-social-login',
+  authLimiter,
+  validateBody(completeSocialLoginSchema),
+  authController.completeSocialLogin
 );
 
 module.exports = router;

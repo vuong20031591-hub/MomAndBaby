@@ -5,27 +5,28 @@
 
 import { BackButton } from '@/components/common';
 import {
-  BorderRadius,
-  FontSizes,
-  OTPColors,
-  scaleSize,
-  Spacing,
+    BorderRadius,
+    FontSizes,
+    OTPColors,
+    scaleSize,
+    Spacing,
 } from '@/constants/otp';
 import { authService } from '@/services';
+import socialAuthService from '@/services/social-auth.service';
 import type { OTPState } from '@/types/otp';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import React, { Component } from 'react';
 import {
-  ActivityIndicator,
-  Alert,
-  ScrollView,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View
+    ActivityIndicator,
+    Alert,
+    ScrollView,
+    StatusBar,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View
 } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { GradientText } from './GradientText';
@@ -41,6 +42,12 @@ interface OTPScreenProps {
   password?: string;
   sessionId?: string;
   role?: string;
+  isSocialLogin?: string;
+  provider?: string;
+  socialId?: string;
+  name?: string;
+  email?: string;
+  avatar?: string;
 }
 
 export class OTPScreen extends Component<OTPScreenProps, OTPScreenState> {
@@ -170,32 +177,57 @@ export class OTPScreen extends Component<OTPScreenProps, OTPScreenState> {
     this.setState({ isVerifying: true });
 
     try {
-      // Verify OTP
-      await authService.verifyOTP({
-        sessionId: this.state.currentSessionId,
-        otp: otpCode,
-      });
+      // Check if this is social login
+      const isSocialLogin = this.props.isSocialLogin === 'true';
 
-      console.log('[OTP] Verify success');
+      if (isSocialLogin) {
+        // Complete social login with phone verification
+        const { provider, socialId, phoneNumber } = this.props;
 
-      this.setState({ isVerifying: false });
+        if (!provider || !socialId || !phoneNumber) {
+          throw new Error('Thiếu thông tin đăng nhập');
+        }
 
-      // Navigate based on role
-      const role = this.props.role || 'pregnant';
-      if (role === 'family') {
-        // Vai trò Gia đình → Nhập số điện thoại mẹ bầu
-        router.push('/family-phone');
+        await socialAuthService.completeSocialLogin(
+          socialId,
+          provider as 'google' | 'apple',
+          phoneNumber,
+          this.state.currentSessionId,
+          otpCode
+        );
+
+        console.log('[OTP] Social login completed');
+        this.setState({ isVerifying: false });
+
+        // Navigate to home
+        router.replace('/(tabs)' as any);
       } else {
-        // Vai trò Mẹ bầu (pregnant) → Nhập thông tin thai kỳ
-        router.push({
-          pathname: '/pregnancy-info',
-          params: {
-            phoneNumber: this.props.phoneNumber,
-            fullName: this.props.fullName,
-            password: this.props.password,
-            sessionId: this.props.sessionId,
-          },
+        // Normal OTP verification
+        await authService.verifyOTP({
+          sessionId: this.state.currentSessionId,
+          otp: otpCode,
         });
+
+        console.log('[OTP] Verify success');
+        this.setState({ isVerifying: false });
+
+        // Navigate based on role
+        const role = this.props.role || 'pregnant';
+        if (role === 'family') {
+          // Vai trò Gia đình → Nhập số điện thoại mẹ bầu
+          router.push('/family-phone');
+        } else {
+          // Vai trò Mẹ bầu (pregnant) → Nhập thông tin thai kỳ
+          router.push({
+            pathname: '/pregnancy-info',
+            params: {
+              phoneNumber: this.props.phoneNumber,
+              fullName: this.props.fullName,
+              password: this.props.password,
+              sessionId: this.props.sessionId,
+            },
+          });
+        }
       }
     } catch (error: any) {
       this.setState({ isVerifying: false });

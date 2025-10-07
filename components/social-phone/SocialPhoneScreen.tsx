@@ -5,24 +5,26 @@
 
 import { BackButton } from '@/components/common';
 import {
-  BorderRadius,
-  FontSizes,
-  scaleSize,
-  SocialPhoneColors,
-  SocialPhoneText
+    BorderRadius,
+    FontSizes,
+    scaleSize,
+    SocialPhoneColors,
+    SocialPhoneText
 } from '@/constants/social-phone';
 import MaskedView from '@react-native-masked-view/masked-view';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { Component } from 'react';
 import {
-  ScrollView,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Alert,
+    ScrollView,
+    StatusBar,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View
 } from 'react-native';
 
 // Gradient Text Component
@@ -42,10 +44,16 @@ const GradientText: React.FC<{ text: string; style: any }> = ({ text, style }) =
 
 interface SocialPhoneScreenProps {
   role?: string;
+  provider?: 'google' | 'apple';
+  socialId?: string;
+  name?: string;
+  email?: string;
+  avatar?: string;
 }
 
 interface SocialPhoneScreenState {
   phoneNumber: string;
+  isLoading: boolean;
 }
 
 export class SocialPhoneScreen extends Component<SocialPhoneScreenProps, SocialPhoneScreenState> {
@@ -53,6 +61,7 @@ export class SocialPhoneScreen extends Component<SocialPhoneScreenProps, SocialP
     super(props);
     this.state = {
       phoneNumber: '',
+      isLoading: false,
     };
   }
 
@@ -60,24 +69,57 @@ export class SocialPhoneScreen extends Component<SocialPhoneScreenProps, SocialP
     router.back();
   };
 
-  handleSubmit = () => {
-    const { phoneNumber } = this.state;
-    const { role } = this.props;
+  handleSubmit = async () => {
+    const { phoneNumber, isLoading } = this.state;
+    const { role, provider, socialId, name, email, avatar } = this.props;
 
-    if (phoneNumber.trim().length === 10) {
-      // Navigate to OTP screen
+    if (isLoading) return;
+
+    // Validate phone number
+    if (!phoneNumber.trim()) {
+      Alert.alert('Thông báo', 'Vui lòng nhập số điện thoại');
+      return;
+    }
+
+    if (phoneNumber.trim().length !== 10) {
+      Alert.alert('Thông báo', 'Số điện thoại phải có 10 chữ số');
+      return;
+    }
+
+    try {
+      this.setState({ isLoading: true });
+
+      // Send OTP
+      const result = await authService.sendOTP({
+        phone: phoneNumber,
+        purpose: 'register',
+      });
+
+      this.setState({ isLoading: false });
+
+      // Navigate to OTP screen with social login params
       router.push({
         pathname: '/otp',
         params: {
           phoneNumber: phoneNumber,
           role: role || 'pregnant',
+          sessionId: result.sessionId,
+          isSocialLogin: 'true',
+          provider: provider || '',
+          socialId: socialId || '',
+          name: name || '',
+          email: email || '',
+          avatar: avatar || '',
         },
       });
+    } catch (error: any) {
+      this.setState({ isLoading: false });
+      Alert.alert('Lỗi', error.message || 'Không thể gửi mã OTP');
     }
   };
 
   render() {
-    const { phoneNumber } = this.state;
+    const { phoneNumber, isLoading } = this.state;
     const { role } = this.props;
     const description = role === 'family'
       ? SocialPhoneText.familyDescription
@@ -129,15 +171,20 @@ export class SocialPhoneScreen extends Component<SocialPhoneScreenProps, SocialP
 
             {/* Submit Button */}
             <TouchableOpacity
-              style={styles.submitButton}
+              style={[styles.submitButton, isLoading && styles.submitButtonDisabled]}
               onPress={this.handleSubmit}
-              activeOpacity={0.8}>
+              activeOpacity={0.8}
+              disabled={isLoading}>
               <LinearGradient
                 colors={SocialPhoneColors.gradient}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 0 }}
                 style={styles.gradientButton}>
-                <Text style={styles.submitButtonText}>{SocialPhoneText.submitButton}</Text>
+                {isLoading ? (
+                  <ActivityIndicator color={SocialPhoneColors.white} />
+                ) : (
+                  <Text style={styles.submitButtonText}>{SocialPhoneText.submitButton}</Text>
+                )}
               </LinearGradient>
             </TouchableOpacity>
           </View>
@@ -154,8 +201,22 @@ export class SocialPhoneScreen extends Component<SocialPhoneScreenProps, SocialP
 export default function SocialPhoneScreenWrapper() {
   const params = useLocalSearchParams();
   const role = params.role as string | undefined;
-  
-  return <SocialPhoneScreen role={role} />;
+  const provider = params.provider as 'google' | 'apple' | undefined;
+  const socialId = params.socialId as string | undefined;
+  const name = params.name as string | undefined;
+  const email = params.email as string | undefined;
+  const avatar = params.avatar as string | undefined;
+
+  return (
+    <SocialPhoneScreen
+      role={role}
+      provider={provider}
+      socialId={socialId}
+      name={name}
+      email={email}
+      avatar={avatar}
+    />
+  );
 }
 
 const styles = StyleSheet.create({
@@ -218,6 +279,9 @@ const styles = StyleSheet.create({
   submitButton: {
     borderRadius: BorderRadius.sm,
     overflow: 'hidden',
+  },
+  submitButtonDisabled: {
+    opacity: 0.6,
   },
   gradientButton: {
     paddingVertical: scaleSize(12),

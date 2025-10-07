@@ -11,19 +11,19 @@ import {
     LoginText,
     scaleSize
 } from '@/constants/login';
-import { getUserRole } from '@/utils/role-storage';
 import MaskedView from '@react-native-masked-view/masked-view';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import React, { Component } from 'react';
 import {
+    Alert,
     ScrollView,
     StatusBar,
     StyleSheet,
     Text,
     TextInput,
     TouchableOpacity,
-    View,
+    View
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { AppleIcon, EyeIcon, EyeSlashIcon, GoogleIcon } from './Icons';
@@ -66,6 +66,12 @@ const TickSquareIcon: React.FC<{ selected: boolean }> = ({ selected }) => (
   </Svg>
 );
 
+interface LoginScreenProps {
+  onGoogleLogin?: () => void;
+  onAppleLogin?: () => void;
+  googleLoading?: boolean;
+}
+
 interface LoginScreenState {
   phoneNumber: string;
   password: string;
@@ -73,8 +79,8 @@ interface LoginScreenState {
   showPassword: boolean;
 }
 
-export class LoginScreen extends Component<{}, LoginScreenState> {
-  constructor(props: {}) {
+export class LoginScreen extends Component<LoginScreenProps, LoginScreenState> {
+  constructor(props: LoginScreenProps) {
     super(props);
     this.state = {
       phoneNumber: '',
@@ -88,52 +94,90 @@ export class LoginScreen extends Component<{}, LoginScreenState> {
     router.back();
   };
 
-  handleLogin = () => {
-    console.log('Login:', this.state.phoneNumber, this.state.password);
-    // TODO: Call API to login
-    // After successful login, navigate to home
-    router.replace('/(tabs)' as any);
-  };
+  handleLogin = async () => {
+    const { phoneNumber, password } = this.state;
 
-  handleGoogleLogin = async () => {
-    console.log('Google login');
-    // TODO: Call Google login API
+    // Validate phone number
+    if (!phoneNumber || phoneNumber.trim() === '') {
+      Alert.alert('Lỗi', 'Vui lòng nhập số điện thoại');
+      return;
+    }
 
-    // Get user role from storage
-    const role = await getUserRole();
+    // Validate password
+    if (!password || password.trim() === '') {
+      Alert.alert('Lỗi', 'Vui lòng nhập mật khẩu');
+      return;
+    }
 
-    // If user already has account, go to home
-    // Otherwise, navigate to social-phone screen to complete profile
-    const hasCompletedProfile = false; // TODO: Check from API
+    // Validate phone number format (10 digits)
+    const phoneRegex = /^[0-9]{10}$/;
+    if (!phoneRegex.test(phoneNumber)) {
+      Alert.alert('Lỗi', 'Số điện thoại phải có 10 chữ số');
+      return;
+    }
 
-    if (hasCompletedProfile) {
-      router.replace('/(tabs)' as any);
-    } else {
-      router.push({
-        pathname: '/social-phone',
-        params: { role: role || 'pregnant' },
+    // Validate password length
+    if (password.length < 6) {
+      Alert.alert('Lỗi', 'Mật khẩu phải có ít nhất 6 ký tự');
+      return;
+    }
+
+    try {
+      // Call API to login
+      console.log('[Login] Attempting login:', phoneNumber);
+
+      const authService = require('@/services/auth.service').default;
+      const result = await authService.login({
+        phone: phoneNumber,
+        password: password,
       });
+
+      console.log('[Login] Login successful:', result.user.id);
+
+      // Navigate to home
+      router.replace('/(tabs)' as any);
+    } catch (error: any) {
+      console.error('[Login] Login error:', error);
+
+      // Handle specific error codes
+      const errorMessage = error.message || 'Đăng nhập thất bại';
+
+      if (errorMessage.includes('chưa được đăng ký')) {
+        // User not found - suggest registration
+        Alert.alert(
+          'Tài khoản chưa tồn tại',
+          'Số điện thoại này chưa được đăng ký.\n\nBạn có muốn đăng ký tài khoản mới không?',
+          [
+            { text: 'Hủy', style: 'cancel' },
+            {
+              text: 'Đăng ký',
+              onPress: () => router.push('/register')
+            }
+          ]
+        );
+      } else if (errorMessage.includes('không đúng')) {
+        // Wrong password
+        Alert.alert(
+          'Mật khẩu không đúng',
+          'Vui lòng kiểm tra lại mật khẩu và thử lại.',
+          [{ text: 'OK' }]
+        );
+      } else {
+        // Other errors
+        Alert.alert('Lỗi đăng nhập', errorMessage);
+      }
     }
   };
 
-  handleAppleLogin = async () => {
-    console.log('Apple login');
-    // TODO: Call Apple login API
+  handleGoogleLogin = () => {
+    if (this.props.onGoogleLogin) {
+      this.props.onGoogleLogin();
+    }
+  };
 
-    // Get user role from storage
-    const role = await getUserRole();
-
-    // If user already has account, go to home
-    // Otherwise, navigate to social-phone screen to complete profile
-    const hasCompletedProfile = false; // TODO: Check from API
-
-    if (hasCompletedProfile) {
-      router.replace('/(tabs)' as any);
-    } else {
-      router.push({
-        pathname: '/social-phone',
-        params: { role: role || 'pregnant' },
-      });
+  handleAppleLogin = () => {
+    if (this.props.onAppleLogin) {
+      this.props.onAppleLogin();
     }
   };
 

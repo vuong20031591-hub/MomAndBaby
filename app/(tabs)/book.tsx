@@ -1,39 +1,12 @@
 /**
- * Book Tab Screen (Placeholder)
- * Màn hình Book - sẽ được implement sau
+ * Book Tab Screen - Cẩm nang
+ * Màn hình Cẩm nang với các danh mục kiến thức cho mẹ bầu
  */
 
+import { HandbookScreen } from '@/components/handbook';
 import React from 'react';
-import { StyleSheet, View, Text } from 'react-native';
-import { HomeColors } from '@/constants/home';
 
 export default function BookTab() {
-  return (
-    <View style={styles.container}>
-      <Text style={styles.title}>📚 Book</Text>
-      <Text style={styles.subtitle}>Màn hình này sẽ được thiết kế sau</Text>
-    </View>
-  );
+  return <HandbookScreen />;
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: HomeColors.white,
-    padding: 20,
-  },
-  title: {
-    fontSize: 32,
-    fontWeight: '700',
-    color: HomeColors.primary,
-    marginBottom: 16,
-  },
-  subtitle: {
-    fontSize: 16,
-    color: HomeColors.neutralMain,
-    textAlign: 'center',
-  },
-});
 

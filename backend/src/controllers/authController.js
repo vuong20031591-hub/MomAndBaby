@@ -167,20 +167,22 @@ exports.login = asyncHandler(async (req, res) => {
   // Find user
   const user = await User.findOne({ phone }).select('+password');
 
+  // User not found - need to register
   if (!user) {
-    throw new APIError('Invalid credentials', 401);
+    throw new APIError('Số điện thoại chưa được đăng ký. Vui lòng đăng ký tài khoản.', 404, 'USER_NOT_FOUND');
   }
 
   // Check password
   const isPasswordValid = await user.comparePassword(password);
 
+  // Wrong password
   if (!isPasswordValid) {
-    throw new APIError('Invalid credentials', 401);
+    throw new APIError('Mật khẩu không đúng. Vui lòng thử lại.', 401, 'WRONG_PASSWORD');
   }
 
   // Check if user is active
   if (!user.isActive) {
-    throw new APIError('Account is inactive', 401);
+    throw new APIError('Tài khoản đã bị vô hiệu hóa. Vui lòng liên hệ hỗ trợ.', 401, 'ACCOUNT_INACTIVE');
   }
 
   // Generate tokens
@@ -203,7 +205,7 @@ exports.login = asyncHandler(async (req, res) => {
 
   res.status(200).json({
     success: true,
-    message: 'Login successful',
+    message: 'Đăng nhập thành công',
     data: {
       user: {
         id: user._id,
@@ -268,9 +270,10 @@ exports.socialLogin = asyncHandler(async (req, res) => {
 
   // Find or create user
   let user = await User.findOne({ socialProvider: provider, socialId });
+  let needsPhoneVerification = false;
 
   if (!user) {
-    // Create new user
+    // Create new user with temporary phone
     user = await User.create({
       phone: `social_${socialId}`, // Temporary phone
       name,
@@ -278,7 +281,33 @@ exports.socialLogin = asyncHandler(async (req, res) => {
       socialProvider: provider,
       socialId,
       avatar,
-      isVerified: true,
+      isVerified: false, // Not verified until phone is added
+    });
+    needsPhoneVerification = true;
+  } else {
+    // Check if user has real phone number
+    if (user.phone.startsWith('social_')) {
+      needsPhoneVerification = true;
+    }
+  }
+
+  // If user needs phone verification, don't generate tokens yet
+  if (needsPhoneVerification) {
+    return res.status(200).json({
+      success: true,
+      message: 'Please verify phone number',
+      data: {
+        user: {
+          id: user._id,
+          phone: user.phone,
+          name: user.name,
+          role: user.role,
+          avatar: user.avatar,
+          isVerified: user.isVerified,
+          needsPhoneVerification: true,
+        },
+        tokens: null,
+      },
     });
   }
 
@@ -311,8 +340,73 @@ exports.socialLogin = asyncHandler(async (req, res) => {
         role: user.role,
         avatar: user.avatar,
         isVerified: user.isVerified,
+        needsPhoneVerification: false,
       },
-      ...tokens,
+      tokens,
+    },
+  });
+});
+
+/**
+ * @route   POST /api/auth/complete-social-login
+ * @desc    Complete social login with phone verification
+ * @access  Public
+ */
+exports.completeSocialLogin = asyncHandler(async (req, res) => {
+  const { socialId, provider, phone, sessionId, otp } = req.body;
+
+  // Verify OTP
+  const otpResult = await smsService.verifyOTP(sessionId, otp);
+  if (otpResult.phone !== phone) {
+    throw new APIError('Phone number mismatch', 400);
+  }
+
+  // Find user by social ID
+  const user = await User.findOne({ socialProvider: provider, socialId });
+  if (!user) {
+    throw new APIError('User not found', 404);
+  }
+
+  // Check if phone is already used by another user
+  const existingUser = await User.findOne({ phone, _id: { $ne: user._id } });
+  if (existingUser) {
+    throw new APIError('Phone number already registered', 400);
+  }
+
+  // Update user with real phone number
+  user.phone = phone;
+  user.isVerified = true;
+  user.lastLoginAt = new Date();
+  await user.save();
+
+  // Generate tokens
+  const deviceInfo = {
+    platform: req.body.platform || null,
+    deviceId: req.body.deviceId || null,
+    deviceName: req.body.deviceName || null,
+    appVersion: req.body.appVersion || null,
+  };
+
+  const tokens = await tokenService.generateTokens(
+    user._id,
+    user.role,
+    deviceInfo
+  );
+
+  res.status(200).json({
+    success: true,
+    message: 'Social login completed successfully',
+    data: {
+      user: {
+        id: user._id,
+        phone: user.phone,
+        name: user.name,
+        role: user.role,
+        avatar: user.avatar,
+        isVerified: user.isVerified,
+        needsPhoneVerification: false,
+      },
+      tokens,
     },
   });
 });

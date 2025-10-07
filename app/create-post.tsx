@@ -1,9 +1,12 @@
-/**
- * Create Post Screen Route
- * Route cho màn hình tạo bài viết
- */
-
 import { CreatePostScreen } from '@/components/create-post';
+import { Stack } from 'expo-router';
 
-export default CreatePostScreen;
+export default function CreatePost() {
+  return (
+    <>
+      <Stack.Screen options={{ headerShown: false }} />
+      <CreatePostScreen />
+    </>
+  );
+}
 

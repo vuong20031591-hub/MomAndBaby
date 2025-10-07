@@ -86,14 +86,14 @@ export interface LoginResponse {
   user: {
     id: string;
     phone: string;
-    fullName: string;
+    name?: string;
+    fullName?: string;
     role: string;
+    avatar?: string;
     isVerified: boolean;
   };
-  tokens: {
-    accessToken: string;
-    refreshToken: string;
-  };
+  accessToken: string;
+  refreshToken: string;
 }
 
 /**
@@ -175,12 +175,12 @@ class AuthService {
         '/auth/login',
         data
       );
-      
+
       const result = response.data.data!;
-      
+
       // Save tokens
-      await saveTokens(result.tokens.accessToken, result.tokens.refreshToken);
-      
+      await saveTokens(result.accessToken, result.refreshToken);
+
       return result;
     } catch (error) {
       throw new Error(handleAPIError(error));

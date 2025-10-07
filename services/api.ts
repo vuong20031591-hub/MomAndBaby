@@ -7,10 +7,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios, { AxiosError, AxiosInstance, AxiosRequestConfig, AxiosResponse } from 'axios';
 
 // API Configuration
-// Use your computer's IP address instead of localhost for mobile testing
-// Find your IP: ipconfig (Windows) or ifconfig (Mac/Linux)
+// iOS Simulator: use localhost
+// Android Emulator: use 10.0.2.2
+// Physical Device: use your computer's IP (find with: ipconfig or ifconfig)
 const API_URL = __DEV__
-  ? 'http://192.168.1.65:5000/api' // Development - Use your computer's IP
+  ? 'http://localhost:5001/api' // Development - iOS Simulator
   : 'https://api.aubook.com/api'; // Production
 
 // Storage keys
