@@ -1,2 +1,0 @@
-export { FamilyConfirmationScreen } from './FamilyConfirmationScreen';
-

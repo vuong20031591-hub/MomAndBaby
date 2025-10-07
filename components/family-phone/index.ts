@@ -1,2 +1,0 @@
-export { FamilyPhoneScreen } from './FamilyPhoneScreen';
-

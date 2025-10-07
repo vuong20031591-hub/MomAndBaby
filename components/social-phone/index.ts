@@ -1,2 +1,0 @@
-export { SocialPhoneScreen } from './SocialPhoneScreen';
-
