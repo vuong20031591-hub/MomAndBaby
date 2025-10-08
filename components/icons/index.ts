@@ -3,8 +3,9 @@
  * Export tất cả custom icons
  */
 
-export { BookIcon } from './BookIcon';
-export { ShopIcon } from './ShopIcon';
 export { AIIcon } from './AIIcon';
+export { BookIcon } from './BookIcon';
+export { LovelyIcon } from './LovelyIcon';
 export { ProfileIcon } from './ProfileIcon';
+export { ShopIcon } from './ShopIcon';
 

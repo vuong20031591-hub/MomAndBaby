@@ -38,6 +38,9 @@ yarn-error.*
 
 app-example
 
+# backend env files
+backend/.env
+
 # generated native folders
 /ios
 /android
