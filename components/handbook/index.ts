@@ -2,6 +2,7 @@
  * Handbook Components Export
  */
 
+export { ArticleDetailScreen } from './ArticleDetailScreen';
 export { CategoryCard } from './CategoryCard';
 export { CategoryDetailScreen } from './CategoryDetailScreen';
 export { HandbookHeader } from './HandbookHeader';

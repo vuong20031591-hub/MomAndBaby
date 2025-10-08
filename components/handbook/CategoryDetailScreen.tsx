@@ -4,13 +4,12 @@
  */
 
 import {
-  CategoryDetailBorderRadius,
-  CategoryDetailColors,
-  CategoryDetailDimensions,
-  CategoryDetailFontSizes,
-  CategoryDetailSpacing,
-  CategoryDetailText,
-  scaleSize,
+    CategoryDetailBorderRadius,
+    CategoryDetailColors,
+    CategoryDetailDimensions,
+    CategoryDetailFontSizes,
+    CategoryDetailSpacing,
+    scaleSize
 } from '@/constants/category-detail';
 import { CATEGORIES } from '@/constants/handbook';
 import { getArticlesByCategoryId } from '@/data/categoryArticles';
@@ -20,14 +19,14 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import React, { Component } from 'react';
 import {
-  Animated,
-  Image,
-  ScrollView,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    Animated,
+    Image,
+    ScrollView,
+    StatusBar,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from 'react-native';
 
 /**
@@ -113,8 +112,7 @@ export class CategoryDetailScreen extends Component<
   };
 
   handleArticlePress = (articleId: string) => {
-    console.log('Article pressed:', articleId);
-    // TODO: Navigate to article detail
+    router.push(`/handbook-article/${articleId}` as any);
   };
 
   render() {
