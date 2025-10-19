@@ -12,10 +12,12 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 interface HandbookHeaderProps {
   onNotificationPress?: () => void;
+  notificationCount?: number;
 }
 
 export const HandbookHeader: React.FC<HandbookHeaderProps> = ({
   onNotificationPress,
+  notificationCount = 0,
 }) => {
   return (
     <View style={styles.container}>
@@ -54,6 +56,13 @@ export const HandbookHeader: React.FC<HandbookHeaderProps> = ({
             size={24}
             color={HandbookColors.black}
           />
+          {notificationCount > 0 && (
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>
+                {notificationCount > 99 ? '99+' : notificationCount}
+              </Text>
+            </View>
+          )}
         </TouchableOpacity>
       </View>
     </View>
@@ -95,6 +104,26 @@ const styles = StyleSheet.create({
     height: 40,
     justifyContent: 'center',
     alignItems: 'center',
+    position: 'relative',
+  },
+  badge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    backgroundColor: '#FF6B6B',
+    borderRadius: 10,
+    minWidth: 20,
+    height: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 4,
+    borderWidth: 2,
+    borderColor: 'white',
+  },
+  badgeText: {
+    color: 'white',
+    fontSize: 10,
+    fontWeight: '700',
   },
 });
 

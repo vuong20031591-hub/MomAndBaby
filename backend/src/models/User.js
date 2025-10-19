@@ -12,7 +12,13 @@ const userSchema = new mongoose.Schema(
       type: String,
       required: [true, 'Phone number is required'],
       trim: true,
-      match: [/^0[0-9]{9}$/, 'Please provide a valid Vietnamese phone number'],
+      validate: {
+        validator: function(v) {
+          // Allow social phone format (social_xxx) or Vietnamese phone format (0xxxxxxxxx)
+          return /^social_/.test(v) || /^0[0-9]{9}$/.test(v);
+        },
+        message: 'Please provide a valid Vietnamese phone number or social login identifier'
+      },
     },
     name: {
       type: String,
@@ -20,6 +26,19 @@ const userSchema = new mongoose.Schema(
       trim: true,
       minlength: [2, 'Name must be at least 2 characters'],
       maxlength: [50, 'Name cannot exceed 50 characters'],
+    },
+    email: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      default: null,
+      validate: {
+        validator: function(v) {
+          if (!v) return true; // Allow null/empty
+          return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+        },
+        message: 'Please provide a valid email address'
+      },
     },
     password: {
       type: String,
@@ -50,6 +69,10 @@ const userSchema = new mongoose.Schema(
     isActive: {
       type: Boolean,
       default: true,
+    },
+    isAdmin: {
+      type: Boolean,
+      default: false,
     },
 
     // Social login
@@ -162,17 +185,15 @@ userSchema.methods.calculatePregnancyStats = function () {
     ? new Date(this.pregnancyInfo.conceptionDate)
     : new Date(dueDate.getTime() - 280 * 24 * 60 * 60 * 1000); // 280 days before due date
 
-  // Calculate days remaining
-  const daysRemaining = Math.max(
-    0,
-    Math.ceil((dueDate - now) / (1000 * 60 * 60 * 24))
-  );
+  // Calculate days remaining (max 280 days - full pregnancy term)
+  const rawDaysRemaining = Math.ceil((dueDate - now) / (1000 * 60 * 60 * 24));
+  const daysRemaining = Math.max(0, Math.min(280, rawDaysRemaining));
 
-  // Calculate current week
+  // Calculate current week (max 40 weeks)
   const daysSinceConception = Math.floor(
     (now - conceptionDate) / (1000 * 60 * 60 * 24)
   );
-  const currentWeek = Math.min(42, Math.max(0, Math.floor(daysSinceConception / 7)));
+  const currentWeek = Math.min(40, Math.max(0, Math.floor(daysSinceConception / 7)));
 
   return {
     currentWeek,

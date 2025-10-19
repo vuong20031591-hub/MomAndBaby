@@ -6,7 +6,7 @@
 const express = require('express');
 const router = express.Router();
 const engagementController = require('../controllers/engagementController');
-const { authenticate, validateParams, schemas } = require('../middlewares');
+const { authenticate, optionalAuth, validateParams, validateBody, schemas } = require('../middlewares');
 const Joi = require('joi');
 
 // Validation schemas
@@ -14,11 +14,58 @@ const commentIdParamsSchema = Joi.object({
   id: schemas.objectId,
 });
 
-// All routes require authentication
-router.use(authenticate);
+const editCommentSchema = Joi.object({
+  content: Joi.string().trim().min(1).max(1000).required(),
+});
 
-// Routes
-router.delete('/:id', validateParams(commentIdParamsSchema), engagementController.deleteComment);
+// Edit comment
+router.put(
+  '/:id',
+  authenticate,
+  validateParams(commentIdParamsSchema),
+  validateBody(editCommentSchema),
+  engagementController.editComment
+);
+
+// Delete comment
+router.delete(
+  '/:id',
+  authenticate,
+  validateParams(commentIdParamsSchema),
+  engagementController.deleteComment
+);
+
+// Get comment replies
+router.get(
+  '/:id/replies',
+  optionalAuth,
+  validateParams(commentIdParamsSchema),
+  engagementController.getCommentReplies
+);
+
+// Like comment
+router.post(
+  '/:id/like',
+  authenticate,
+  validateParams(commentIdParamsSchema),
+  engagementController.likeComment
+);
+
+// Unlike comment
+router.delete(
+  '/:id/like',
+  authenticate,
+  validateParams(commentIdParamsSchema),
+  engagementController.unlikeComment
+);
+
+// Get comment likes
+router.get(
+  '/:id/likes',
+  optionalAuth,
+  validateParams(commentIdParamsSchema),
+  engagementController.getCommentLikes
+);
 
 module.exports = router;
 

@@ -12,22 +12,27 @@ import {
     ArticleDetailText,
     scaleSize,
 } from '@/constants/article-detail';
-import { getArticleDetailById } from '@/data/articleDetails';
-import { ArticleDetailState } from '@/types/article-detail';
+import handbookService, { HandbookArticleDetail } from '@/services/handbook.service';
+import { getImageUrl } from '@/utils/image-url';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import React, { Component } from 'react';
 import {
+    ActivityIndicator,
+    Alert,
     Animated,
     Image,
+    RefreshControl,
     ScrollView,
     StatusBar,
     StyleSheet,
     Text,
     TouchableOpacity,
-    View,
+    View
 } from 'react-native';
+import { ArticleActions } from './ArticleActions';
+import { ArticleCommentSection } from './ArticleCommentSection';
 
 /**
  * Back Button Component
@@ -67,25 +72,89 @@ interface ArticleDetailScreenProps {
   articleId: string;
 }
 
+interface ArticleDetailScreenState {
+  article: HandbookArticleDetail | null;
+  loading: boolean;
+  refreshing: boolean;
+  error: string | null;
+  isLiked: boolean;
+  likes: number;
+  comments: number;
+  showComments: boolean;
+  // Animation values
+  contentOpacity: Animated.Value;
+  contentTranslateY: Animated.Value;
+}
+
 export class ArticleDetailScreen extends Component<
   ArticleDetailScreenProps,
-  ArticleDetailState
+  ArticleDetailScreenState
 > {
   constructor(props: ArticleDetailScreenProps) {
     super(props);
-    const article = getArticleDetailById(props.articleId);
     this.state = {
-      article,
-      isLiked: article?.isLiked || false,
-      likes: article?.likes || 0,
+      article: null,
+      loading: true,
+      refreshing: false,
+      error: null,
+      isLiked: false,
+      likes: 0,
+      comments: 0,
+      showComments: true, // Always show comments (like Post)
       // Animation values
       contentOpacity: new Animated.Value(0),
       contentTranslateY: new Animated.Value(20),
     };
   }
 
-  componentDidMount() {
-    // Trigger animation
+  async componentDidMount() {
+    await this.loadArticle();
+  }
+
+  loadArticle = async () => {
+    try {
+      this.setState({ loading: true, error: null });
+
+      // Load article from API
+      const article = await handbookService.getArticleDetail(this.props.articleId);
+
+      this.setState({
+        article,
+        isLiked: article.isLiked || false,
+        likes: article.engagement?.likesCount || article.likes,
+        comments: article.engagement?.commentsCount || article.comments,
+        loading: false,
+      });
+
+      // Trigger animation after data loaded
+      this.startAnimation();
+    } catch (err) {
+      this.setState({
+        error: err instanceof Error ? err.message : 'Không thể tải bài viết',
+        loading: false,
+      });
+      Alert.alert('Lỗi', 'Không thể tải bài viết. Vui lòng thử lại.');
+    }
+  };
+
+  handleRefresh = async () => {
+    this.setState({ refreshing: true });
+    try {
+      const article = await handbookService.getArticleDetail(this.props.articleId);
+      this.setState({
+        article,
+        isLiked: article.isLiked || false,
+        likes: article.engagement?.likesCount || article.likes,
+        comments: article.engagement?.commentsCount || article.comments,
+      });
+    } catch (err) {
+      Alert.alert('Lỗi', 'Không thể tải lại bài viết');
+    } finally {
+      this.setState({ refreshing: false });
+    }
+  };
+
+  startAnimation = () => {
     Animated.parallel([
       Animated.timing(this.state.contentOpacity, {
         toValue: 1,
@@ -98,28 +167,58 @@ export class ArticleDetailScreen extends Component<
         useNativeDriver: true,
       }),
     ]).start();
-  }
+  };
 
   handleBack = () => {
     router.back();
   };
 
-  handleLike = () => {
-    const { isLiked, likes } = this.state;
+  handleLike = async () => {
+    const { isLiked, likes, article } = this.state;
+    if (!article) return;
+
+    const wasLiked = isLiked;
+
+    // Optimistic update
     this.setState({
       isLiked: !isLiked,
       likes: isLiked ? likes - 1 : likes + 1,
     });
+
+    try {
+      // Call API to like/unlike article
+      if (wasLiked) {
+        await handbookService.unlikeArticle(article.articleId);
+      } else {
+        await handbookService.likeArticle(article.articleId);
+      }
+    } catch (err) {
+      // Revert on error
+      this.setState({
+        isLiked: wasLiked,
+        likes,
+      });
+      Alert.alert('Lỗi', 'Không thể cập nhật yêu thích. Vui lòng thử lại.');
+    }
   };
 
   handleComment = () => {
-    console.log('Comment pressed');
-    // TODO: Scroll to comment section or open comment modal
+    // Toggle comment section
+    this.setState(prevState => ({
+      showComments: !prevState.showComments,
+    }));
   };
 
-  handleShare = () => {
-    console.log('Share pressed');
-    // TODO: Open share modal
+  handleShare = async () => {
+    const { article } = this.state;
+    if (!article) return;
+
+    try {
+      await handbookService.shareArticle(article.articleId);
+      Alert.alert('Thành công', 'Đã chia sẻ bài viết');
+    } catch (err) {
+      Alert.alert('Lỗi', 'Không thể chia sẻ bài viết. Vui lòng thử lại.');
+    }
   };
 
   renderContent = () => {
@@ -149,7 +248,7 @@ export class ArticleDetailScreen extends Component<
           return (
             <Image
               key={index}
-              source={{ uri: content.content }}
+              source={{ uri: getImageUrl(content.content) || content.content }}
               style={styles.contentImage}
               resizeMode="cover"
             />
@@ -161,12 +260,47 @@ export class ArticleDetailScreen extends Component<
   };
 
   render() {
-    const { article, isLiked, likes, contentOpacity, contentTranslateY } = this.state;
+    const { article, loading, error, isLiked, likes, contentOpacity, contentTranslateY } = this.state;
 
-    if (!article) {
+    // Loading state
+    if (loading) {
       return (
         <View style={styles.container}>
-          <Text>Bài viết không tồn tại</Text>
+          <StatusBar barStyle="dark-content" />
+          <View style={styles.headerContainer}>
+            <LinearGradient
+              colors={[ArticleDetailColors.gradientStart, ArticleDetailColors.gradientEnd]}
+              style={styles.gradient}
+            />
+            <View style={styles.headerBar}>
+              <BackButton onPress={this.handleBack} />
+            </View>
+          </View>
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator size="large" color={ArticleDetailColors.primary} />
+            <Text style={styles.loadingText}>Đang tải...</Text>
+          </View>
+        </View>
+      );
+    }
+
+    // Error state
+    if (error || !article) {
+      return (
+        <View style={styles.container}>
+          <StatusBar barStyle="dark-content" />
+          <View style={styles.headerContainer}>
+            <LinearGradient
+              colors={[ArticleDetailColors.gradientStart, ArticleDetailColors.gradientEnd]}
+              style={styles.gradient}
+            />
+            <View style={styles.headerBar}>
+              <BackButton onPress={this.handleBack} />
+            </View>
+          </View>
+          <View style={styles.loadingContainer}>
+            <Text style={styles.errorText}>{error || 'Bài viết không tồn tại'}</Text>
+          </View>
         </View>
       );
     }
@@ -187,7 +321,18 @@ export class ArticleDetailScreen extends Component<
         </View>
 
         {/* Content */}
-        <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
+        <ScrollView 
+          style={styles.scrollView} 
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={this.state.refreshing}
+              onRefresh={this.handleRefresh}
+              colors={[ArticleDetailColors.primary]}
+              tintColor={ArticleDetailColors.primary}
+            />
+          }
+        >
           <Animated.View
             style={{
               opacity: contentOpacity,
@@ -197,7 +342,7 @@ export class ArticleDetailScreen extends Component<
             <Text style={styles.title}>{article.title}</Text>
 
             {/* Category Tag */}
-            <CategoryTag categoryTitle={article.categoryTitle} />
+            {article.category && <CategoryTag categoryTitle={article.category.title} />}
 
             {/* Article Content */}
             <View style={styles.contentContainer}>{this.renderContent()}</View>
@@ -223,77 +368,23 @@ export class ArticleDetailScreen extends Component<
               </View>
             )}
 
-            {/* Interaction Stats */}
-            <View style={styles.statsContainer}>
-              <Text style={styles.statsText}>{likes} lượt tương tác</Text>
-              <Text style={styles.statsText}>{article.comments} bình luận</Text>
-            </View>
+            {/* Article Actions */}
+            <ArticleActions
+              likes={likes}
+              comments={this.state.comments}
+              shares={article.engagement?.sharesCount || 0}
+              isLiked={isLiked}
+              onLikePress={this.handleLike}
+              onCommentPress={this.handleComment}
+              onSharePress={this.handleShare}
+            />
 
-            {/* Divider */}
-            <View style={styles.divider} />
-
-            {/* Interaction Buttons */}
-            <View style={styles.interactionBar}>
-              <TouchableOpacity
-                style={[styles.interactionButton, styles.interactionButtonFill]}
-                onPress={this.handleLike}
-                activeOpacity={0.7}>
-                <Ionicons
-                  name={isLiked ? 'heart' : 'heart-outline'}
-                  size={20}
-                  color={isLiked ? ArticleDetailColors.primary : ArticleDetailColors.textPrimary}
-                />
-                <Text
-                  style={[
-                    styles.interactionButtonText,
-                    isLiked && styles.interactionButtonTextActive,
-                  ]}>
-                  {ArticleDetailText.likeButton}
-                </Text>
-              </TouchableOpacity>
-
-              <View style={styles.verticalDivider} />
-
-              <TouchableOpacity
-                style={styles.interactionButton}
-                onPress={this.handleComment}
-                activeOpacity={0.7}>
-                <Ionicons name="chatbubble-outline" size={20} color={ArticleDetailColors.textPrimary} />
-                <Text style={styles.interactionButtonText}>{ArticleDetailText.commentButton}</Text>
-              </TouchableOpacity>
-
-              <View style={styles.verticalDivider} />
-
-              <TouchableOpacity
-                style={styles.interactionButton}
-                onPress={this.handleShare}
-                activeOpacity={0.7}>
-                <Ionicons name="share-social-outline" size={20} color={ArticleDetailColors.textPrimary} />
-                <Text style={styles.interactionButtonText}>{ArticleDetailText.shareButton}</Text>
-              </TouchableOpacity>
-            </View>
-
-            {/* Empty Comment State */}
-            <View style={styles.emptyCommentContainer}>
-              <Ionicons
-                name="chatbubbles"
-                size={scaleSize(ArticleDetailDimensions.emptyIconSize)}
-                color={ArticleDetailColors.textSecondary}
-                style={{ opacity: 0.5 }}
-              />
-              <Text style={styles.emptyCommentText}>{ArticleDetailText.emptyComment}</Text>
-            </View>
+            {/* Comment Section */}
+            {this.state.showComments && (
+              <ArticleCommentSection articleId={article.articleId} />
+            )}
           </Animated.View>
         </ScrollView>
-
-        {/* Comment Input */}
-        <View style={styles.commentInputContainer}>
-          <View style={styles.avatar} />
-          <View style={styles.commentInput}>
-            <Text style={styles.commentPlaceholder}>{ArticleDetailText.commentPlaceholder}</Text>
-            <Ionicons name="happy-outline" size={24} color={ArticleDetailColors.textSecondary} />
-          </View>
-        </View>
       </View>
     );
   }
@@ -532,6 +623,22 @@ const styles = StyleSheet.create({
     fontWeight: '400',
     color: ArticleDetailColors.textSecondary,
     lineHeight: scaleSize(24),
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: scaleSize(ArticleDetailSpacing.contentHorizontal),
+  },
+  loadingText: {
+    fontSize: scaleSize(ArticleDetailFontSizes.paragraph),
+    color: ArticleDetailColors.textSecondary,
+    marginTop: scaleSize(16),
+  },
+  errorText: {
+    fontSize: scaleSize(ArticleDetailFontSizes.paragraph),
+    color: ArticleDetailColors.error || '#FF3B30',
+    textAlign: 'center',
   },
 });
 

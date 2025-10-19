@@ -38,6 +38,36 @@ export interface ConnectionRequest {
 }
 
 /**
+ * Family relationship with pregnancy info
+ */
+export interface FamilyRelationship {
+  _id: string;
+  motherId?: {
+    _id: string;
+    name: string;
+    avatar?: string;
+    phone: string;
+    pregnancyInfo?: {
+      dueDate: string;
+      conceptionDate?: string;
+      currentWeek: number;
+      daysRemaining: number;
+      lastUpdated: string;
+    };
+  };
+  familyId?: {
+    _id: string;
+    name: string;
+    avatar?: string;
+    phone: string;
+  };
+  relationType: string;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
  * Family Service
  */
 class FamilyService {
@@ -50,7 +80,13 @@ class FamilyService {
         '/family/search-mother',
         { phone }
       );
-      return response.data.data!.mother;
+
+      // Check if response has data
+      if (!response.data || !response.data.data || !response.data.data.mother) {
+        throw new Error('Không tìm thấy mẹ bầu với số điện thoại này');
+      }
+
+      return response.data.data.mother;
     } catch (error) {
       throw new Error(handleAPIError(error));
     }
@@ -59,13 +95,13 @@ class FamilyService {
   /**
    * Send connection request to mother
    */
-  async sendRequest(motherId: string): Promise<ConnectionRequest> {
+  async sendRequest(motherId: string, relationType: 'husband' | 'parent' | 'sibling' | 'other' = 'other'): Promise<ConnectionRequest> {
     try {
-      const response = await apiClient.post<APIResponse<ConnectionRequest>>(
+      const response = await apiClient.post<APIResponse<{ relationship: ConnectionRequest }>>(
         '/family/send-request',
-        { motherId }
+        { motherId, relationType }
       );
-      return response.data.data!;
+      return response.data.data!.relationship;
     } catch (error) {
       throw new Error(handleAPIError(error));
     }
@@ -88,10 +124,10 @@ class FamilyService {
   /**
    * Respond to connection request (accept/reject)
    */
-  async respondRequest(requestId: string, status: 'accepted' | 'rejected'): Promise<void> {
+  async respondRequest(relationshipId: string, status: 'accepted' | 'rejected'): Promise<void> {
     try {
       await apiClient.post('/family/respond-request', {
-        requestId,
+        relationshipId,
         status,
       });
     } catch (error) {
@@ -101,10 +137,12 @@ class FamilyService {
 
   /**
    * Get my relationships
+   * For pregnant: returns family members
+   * For family: returns mothers with pregnancy info
    */
-  async getRelationships(): Promise<ConnectionRequest[]> {
+  async getRelationships(): Promise<FamilyRelationship[]> {
     try {
-      const response = await apiClient.get<APIResponse<{ relationships: ConnectionRequest[] }>>(
+      const response = await apiClient.get<APIResponse<{ relationships: FamilyRelationship[]; count: number }>>(
         '/family/relationships'
       );
       return response.data.data!.relationships;

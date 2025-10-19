@@ -5,25 +5,26 @@
 
 import { BackButton } from '@/components/common';
 import {
-  BorderRadius,
-  FontSizes,
-  PregnancyInfoColors,
-  scaleSize,
-  Spacing,
+    BorderRadius,
+    FontSizes,
+    PregnancyInfoColors,
+    scaleSize,
+    Spacing,
 } from '@/constants/pregnancy-info';
 import { authService } from '@/services';
+import { saveUserRole } from '@/utils/role-storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import React, { Component } from 'react';
 import {
-  ActivityIndicator,
-  Alert,
-  ScrollView,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View
+    ActivityIndicator,
+    Alert,
+    ScrollView,
+    StatusBar,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View
 } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -90,11 +91,35 @@ interface PregnancyInfoProps {
   fullName?: string;
   password?: string;
   sessionId?: string;
+  role?: 'pregnant' | 'family';
 }
 
 export class PregnancyInfoScreen extends Component<PregnancyInfoProps, PregnancyInfoState> {
   constructor(props: PregnancyInfoProps) {
     super(props);
+    
+    // Guard: Family role should not access this screen
+    if (props.role === 'family') {
+      console.warn('[PregnancyInfo] Family role detected, redirecting to /family-phone');
+      router.replace('/family-phone');
+      // Set dummy state to prevent errors
+      this.state = {
+        conceptionDate: null,
+        dueDate: new Date(),
+        showConceptionPicker: false,
+        showDuePicker: false,
+        isRegistering: false,
+      };
+      return;
+    }
+    
+    console.log('[PregnancyInfo] Component constructed with props:', {
+      hasPhoneNumber: !!props.phoneNumber,
+      hasFullName: !!props.fullName,
+      role: props.role || 'pregnant',
+      hasPassword: !!props.password,
+      hasSessionId: !!props.sessionId,
+    });
     this.state = {
       conceptionDate: null,
       dueDate: null,
@@ -102,6 +127,14 @@ export class PregnancyInfoScreen extends Component<PregnancyInfoProps, Pregnancy
       showDuePicker: false,
       isRegistering: false,
     };
+  }
+
+  componentDidMount() {
+    console.log('[PregnancyInfo] Component mounted');
+  }
+
+  componentWillUnmount() {
+    console.log('[PregnancyInfo] Component will unmount');
   }
 
   formatDate = (date: Date | null): string => {
@@ -113,6 +146,7 @@ export class PregnancyInfoScreen extends Component<PregnancyInfoProps, Pregnancy
   };
 
   handleConceptionDateConfirm = (selectedDate: Date) => {
+    console.log('[PregnancyInfo] Conception date confirmed:', selectedDate);
     this.setState({
       conceptionDate: selectedDate,
       showConceptionPicker: false
@@ -120,10 +154,12 @@ export class PregnancyInfoScreen extends Component<PregnancyInfoProps, Pregnancy
   };
 
   handleConceptionDateCancel = () => {
+    console.log('[PregnancyInfo] Conception date picker cancelled');
     this.setState({ showConceptionPicker: false });
   };
 
   handleDueDateConfirm = (selectedDate: Date) => {
+    console.log('[PregnancyInfo] Due date confirmed:', selectedDate);
     this.setState({
       dueDate: selectedDate,
       showDuePicker: false
@@ -131,65 +167,216 @@ export class PregnancyInfoScreen extends Component<PregnancyInfoProps, Pregnancy
   };
 
   handleDueDateCancel = () => {
+    console.log('[PregnancyInfo] Due date picker cancelled');
     this.setState({ showDuePicker: false });
   };
 
-  handleCalculateDueDate = () => {
-    // TODO: Implement due date calculation
-    console.log('Calculate due date');
+  /**
+   * Kiểm tra năm nhuận
+   */
+  isLeapYear = (year: number): boolean => {
+    return (year % 4 === 0 && year % 100 !== 0) || (year % 400 === 0);
   };
 
-  handleContinue = async () => {
-    if (!this.state.dueDate) {
-      Alert.alert('Lỗi', 'Vui lòng chọn ngày dự sinh');
+  /**
+   * Tính số ngày trong tháng (có xét năm nhuận)
+   */
+  getDaysInMonth = (month: number, year: number): number => {
+    const daysInMonth = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+    if (month === 2 && this.isLeapYear(year)) {
+      return 29; // Tháng 2 năm nhuận có 29 ngày
+    }
+
+    return daysInMonth[month - 1];
+  };
+
+  /**
+   * Tính ngày dự sinh từ ngày thụ thai
+   * Công thức: Ngày thụ thai + 280 ngày (9 tháng 10 ngày)
+   */
+  handleCalculateDueDate = () => {
+    console.log('[PregnancyInfo] handleCalculateDueDate called');
+    const { conceptionDate } = this.state;
+
+    // Kiểm tra user đã nhập ngày thụ thai chưa
+    if (!conceptionDate) {
+      console.log('[PregnancyInfo] No conception date, showing alert');
+      Alert.alert(
+        'Thông báo',
+        'Vui lòng nhập ngày thụ thai trước để tính ngày dự sinh.',
+        [{ text: 'OK', onPress: () => console.log('[PregnancyInfo] Alert dismissed') }]
+      );
       return;
     }
 
-    if (!this.props.phoneNumber || !this.props.fullName || !this.props.password || !this.props.sessionId) {
-      Alert.alert('Lỗi', 'Thiếu thông tin đăng ký. Vui lòng thử lại.');
-      router.replace('/signup');
+    console.log('[PregnancyInfo] Conception date:', conceptionDate);
+
+    // Tính ngày dự sinh = ngày thụ thai + 280 ngày
+    const PREGNANCY_DAYS = 280;
+
+    let day = conceptionDate.getDate();
+    let month = conceptionDate.getMonth() + 1; // getMonth() trả về 0-11
+    let year = conceptionDate.getFullYear();
+
+    console.log('[PregnancyInfo] Starting calculation from:', { day, month, year });
+
+    // Cộng 280 ngày
+    let remainingDays = PREGNANCY_DAYS;
+
+    while (remainingDays > 0) {
+      const daysInCurrentMonth = this.getDaysInMonth(month, year);
+      const daysLeftInMonth = daysInCurrentMonth - day;
+
+      if (remainingDays <= daysLeftInMonth) {
+        // Đủ ngày trong tháng hiện tại
+        day += remainingDays;
+        remainingDays = 0;
+      } else {
+        // Chuyển sang tháng tiếp theo
+        remainingDays -= (daysLeftInMonth + 1);
+        day = 1;
+        month++;
+
+        if (month > 12) {
+          month = 1;
+          year++;
+        }
+      }
+    }
+
+    // Tạo Date object cho ngày dự sinh
+    const calculatedDueDate = new Date(year, month - 1, day);
+    console.log('[PregnancyInfo] Calculated due date:', calculatedDueDate);
+
+    // Cập nhật state
+    this.setState({ dueDate: calculatedDueDate }, () => {
+      console.log('[PregnancyInfo] State updated, dueDate:', this.state.dueDate);
+    });
+
+    // Thông báo cho user
+    Alert.alert(
+      'Tính toán thành công',
+      `Ngày dự sinh của bạn là: ${this.formatDate(calculatedDueDate)}`,
+      [{
+        text: 'OK',
+        onPress: () => console.log('[PregnancyInfo] Success alert dismissed, NO NAVIGATION')
+      }]
+    );
+
+    console.log('[PregnancyInfo] handleCalculateDueDate completed, NO NAVIGATION');
+  };
+
+  handleContinue = async () => {
+    console.log('[PregnancyInfo] ========== handleContinue called ==========');
+    console.log('[PregnancyInfo] Current state:', {
+      dueDate: this.state.dueDate,
+      conceptionDate: this.state.conceptionDate,
+    });
+    console.log('[PregnancyInfo] Props:', {
+      phoneNumber: this.props.phoneNumber,
+      fullName: this.props.fullName,
+      hasPassword: !!this.props.password,
+      hasSessionId: !!this.props.sessionId,
+    });
+
+    if (!this.state.dueDate) {
+      console.log('[PregnancyInfo] No due date, showing alert');
+      Alert.alert('Lỗi', 'Vui lòng chọn ngày dự sinh');
       return;
     }
 
     this.setState({ isRegistering: true });
 
+    // Check if this is registration flow or update flow
+    const isRegistrationFlow = !!(this.props.phoneNumber && this.props.fullName && this.props.password && this.props.sessionId);
+    console.log('[PregnancyInfo] Flow type:', isRegistrationFlow ? 'REGISTRATION' : 'UPDATE');
+
     try {
-      // Calculate current week
-      const today = new Date();
-      const dueDate = this.state.dueDate;
-      const totalDays = 280; // 40 weeks
-      const daysPassed = Math.floor((dueDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-      const currentWeek = Math.max(1, Math.min(40, Math.floor((totalDays - daysPassed) / 7)));
+      if (isRegistrationFlow) {
+        // REGISTRATION FLOW: User is registering for the first time
+        console.log('[PregnancyInfo] Starting registration...');
 
-      const registerData = {
-        phone: this.props.phoneNumber,
-        password: this.props.password,
-        fullName: this.props.fullName,
-        role: 'pregnant' as 'pregnant' | 'family',
-        sessionId: this.props.sessionId,
-        pregnancyInfo: {
-          dueDate: this.state.dueDate,
-          currentWeek,
-          babyName: '',
-        },
-      };
+        // Calculate current week
+        const today = new Date();
+        const dueDate = this.state.dueDate;
+        const totalDays = 280; // 40 weeks
+        const daysPassed = Math.floor((dueDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+        const currentWeek = Math.max(1, Math.min(40, Math.floor((totalDays - daysPassed) / 7)));
 
-      console.log('[PregnancyInfo] Register data:', JSON.stringify(registerData, null, 2));
+        const registerData = {
+          phone: this.props.phoneNumber!,
+          password: this.props.password!,
+          fullName: this.props.fullName!,
+          role: (this.props.role || 'pregnant') as 'pregnant' | 'family',
+          sessionId: this.props.sessionId!,
+          pregnancyInfo: {
+            dueDate: this.state.dueDate,
+            currentWeek,
+            babyName: '',
+          },
+        };
 
-      // Register user
-      await authService.register(registerData);
+        console.log('[PregnancyInfo] Register data:', JSON.stringify(registerData, null, 2));
 
-      this.setState({ isRegistering: false });
+        // Register user
+        console.log('[PregnancyInfo] Calling authService.register...');
+        await authService.register(registerData);
+        console.log('[PregnancyInfo] Registration successful!');
 
-      // Navigate to home
-      router.replace('/(tabs)');
+        // Save role to AsyncStorage
+        await saveUserRole(registerData.role);
+        console.log('[PregnancyInfo] Saved role to AsyncStorage:', registerData.role);
+
+        this.setState({ isRegistering: false });
+
+        // Navigate to home
+        console.log('[PregnancyInfo] Navigating to /(tabs)...');
+        router.replace('/(tabs)');
+        console.log('[PregnancyInfo] Navigation completed');
+      } else {
+        // UPDATE FLOW: User is already logged in, just updating pregnancy info
+        console.log('[PregnancyInfo] ========== UPDATE FLOW ==========');
+        console.log('[PregnancyInfo] Updating pregnancy info...');
+
+        const { motherService } = require('@/services');
+
+        const updateData = {
+          dueDate: this.state.dueDate.toISOString(),
+          conceptionDate: this.state.conceptionDate?.toISOString(),
+        };
+
+        console.log('[PregnancyInfo] Update data:', JSON.stringify(updateData, null, 2));
+
+        // Update pregnancy info
+        console.log('[PregnancyInfo] Calling motherService.updatePregnancyInfo...');
+        const result = await motherService.updatePregnancyInfo(updateData);
+        console.log('[PregnancyInfo] Update successful! Result:', JSON.stringify(result, null, 2));
+
+        this.setState({ isRegistering: false });
+
+        // Show success message
+        Alert.alert(
+          'Thành công',
+          'Thông tin thai kỳ đã được cập nhật!',
+          [
+            {
+              text: 'OK',
+              onPress: () => {
+                console.log('[PregnancyInfo] Navigating to /(tabs)...');
+                router.replace('/(tabs)');
+              }
+            }
+          ]
+        );
+      }
     } catch (error: any) {
       this.setState({ isRegistering: false });
-      console.error('[PregnancyInfo] Register error:', error);
+      console.error('[PregnancyInfo] Error:', error);
 
       // Show detailed error message
-      const errorMessage = error.message || 'Không thể đăng ký. Vui lòng thử lại.';
-      Alert.alert('Lỗi đăng ký', errorMessage);
+      const errorMessage = error.message || 'Không thể lưu thông tin. Vui lòng thử lại.';
+      Alert.alert('Lỗi', errorMessage);
     }
   };
 
@@ -199,7 +386,8 @@ export class PregnancyInfoScreen extends Component<PregnancyInfoProps, Pregnancy
 
   render() {
     const { conceptionDate, dueDate, showConceptionPicker, showDuePicker, isRegistering } = this.state;
-    const isValid = conceptionDate && dueDate;
+    // Only dueDate is required, conceptionDate is optional
+    const isValid = !!dueDate;
 
     return (
       <View style={styles.container}>

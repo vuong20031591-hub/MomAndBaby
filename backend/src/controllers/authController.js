@@ -162,7 +162,7 @@ exports.register = asyncHandler(async (req, res) => {
  * @access  Public
  */
 exports.login = asyncHandler(async (req, res) => {
-  const { phone, password } = req.body;
+  const { phone, password, expectedRole } = req.body;
 
   // Find user
   const user = await User.findOne({ phone }).select('+password');
@@ -183,6 +183,19 @@ exports.login = asyncHandler(async (req, res) => {
   // Check if user is active
   if (!user.isActive) {
     throw new APIError('Tài khoản đã bị vô hiệu hóa. Vui lòng liên hệ hỗ trợ.', 401, 'ACCOUNT_INACTIVE');
+  }
+
+  // Validate role if expectedRole is provided
+  if (expectedRole && user.role !== expectedRole) {
+    const roleNames = {
+      pregnant: 'Mẹ bầu',
+      family: 'Gia đình',
+    };
+    throw new APIError(
+      `Tài khoản này là "${roleNames[user.role]}". Vui lòng chọn đúng vai trò để đăng nhập.`,
+      403,
+      'ROLE_MISMATCH'
+    );
   }
 
   // Generate tokens
@@ -214,6 +227,7 @@ exports.login = asyncHandler(async (req, res) => {
         role: user.role,
         avatar: user.avatar,
         isVerified: user.isVerified,
+        pregnancyInfo: user.pregnancyInfo || undefined,
       },
       ...tokens,
     },
@@ -266,18 +280,31 @@ exports.logout = asyncHandler(async (req, res) => {
  * @access  Public
  */
 exports.socialLogin = asyncHandler(async (req, res) => {
-  const { provider, socialId, name, email, avatar } = req.body;
+  const { provider, socialId, name, email, avatar, role } = req.body;
+
+  console.log('[SocialLogin] Request:', { provider, socialId, name, email, role });
 
   // Find or create user
   let user = await User.findOne({ socialProvider: provider, socialId });
   let needsPhoneVerification = false;
 
+  console.log('[SocialLogin] User found:', user ? {
+    id: user._id,
+    phone: user.phone,
+    role: user.role,
+    isVerified: user.isVerified,
+    phoneStartsWithSocial: user.phone.startsWith('social_')
+  } : 'null');
+
   if (!user) {
     // Create new user with temporary phone
+    const userRole = role || 'pregnant'; // Use role from request or default to 'pregnant'
+    console.log('[SocialLogin] Creating new user with role:', userRole);
+
     user = await User.create({
       phone: `social_${socialId}`, // Temporary phone
       name,
-      role: 'pregnant', // Default role
+      role: userRole, // Use role from request
       socialProvider: provider,
       socialId,
       avatar,
@@ -285,9 +312,15 @@ exports.socialLogin = asyncHandler(async (req, res) => {
     });
     needsPhoneVerification = true;
   } else {
-    // Check if user has real phone number
-    if (user.phone.startsWith('social_')) {
+    // Check if user has real phone number and is verified
+    if (user.phone.startsWith('social_') || !user.isVerified) {
       needsPhoneVerification = true;
+      console.log('[SocialLogin] User needs phone verification:', {
+        phoneStartsWithSocial: user.phone.startsWith('social_'),
+        isVerified: user.isVerified
+      });
+    } else {
+      console.log('[SocialLogin] User already verified, no phone verification needed');
     }
   }
 
@@ -305,6 +338,7 @@ exports.socialLogin = asyncHandler(async (req, res) => {
           avatar: user.avatar,
           isVerified: user.isVerified,
           needsPhoneVerification: true,
+          pregnancyInfo: user.pregnancyInfo || undefined,
         },
         tokens: null,
       },
@@ -341,6 +375,7 @@ exports.socialLogin = asyncHandler(async (req, res) => {
         avatar: user.avatar,
         isVerified: user.isVerified,
         needsPhoneVerification: false,
+        pregnancyInfo: user.pregnancyInfo || undefined,
       },
       tokens,
     },
@@ -405,9 +440,202 @@ exports.completeSocialLogin = asyncHandler(async (req, res) => {
         avatar: user.avatar,
         isVerified: user.isVerified,
         needsPhoneVerification: false,
+        pregnancyInfo: user.pregnancyInfo || undefined,
       },
       tokens,
     },
+  });
+});
+
+/**
+ * @route   GET /api/auth/me
+ * @desc    Get current user info
+ * @access  Private
+ */
+exports.getMe = asyncHandler(async (req, res) => {
+  const userId = req.user.id;
+
+  // Find user
+  const user = await User.findById(userId);
+  if (!user) {
+    throw new APIError('Người dùng không tồn tại', 404);
+  }
+
+  res.status(200).json({
+    success: true,
+    message: 'Lấy thông tin người dùng thành công',
+    data: {
+      user: {
+        id: user._id,
+        phone: user.phone,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        avatar: user.avatar,
+        bio: user.bio,
+        isVerified: user.isVerified,
+        isActive: user.isActive,
+        socialProvider: user.socialProvider,
+        pregnancyInfo: user.pregnancyInfo || undefined,
+        stats: user.stats,
+        createdAt: user.createdAt,
+        lastLoginAt: user.lastLoginAt,
+      },
+    },
+  });
+});
+
+/**
+ * @route   PUT /api/auth/profile
+ * @desc    Update user profile
+ * @access  Private
+ */
+exports.updateProfile = asyncHandler(async (req, res) => {
+  const userId = req.user.id;
+  const { name, email, bio, avatar, dueDate } = req.body;
+
+  // Find user
+  const user = await User.findById(userId);
+  if (!user) {
+    throw new APIError('Người dùng không tồn tại', 404);
+  }
+
+  // Update fields
+  if (name !== undefined) user.name = name;
+  if (email !== undefined) user.email = email;
+  if (bio !== undefined) user.bio = bio;
+  if (avatar !== undefined) user.avatar = avatar;
+  
+  // Update dueDate for pregnant users
+  if (dueDate !== undefined && user.role === 'pregnant') {
+    if (!user.pregnancyInfo) {
+      user.pregnancyInfo = {};
+    }
+    user.pregnancyInfo.dueDate = dueDate ? new Date(dueDate) : null;
+    
+    // Calculate conception date (280 days before due date)
+    if (dueDate) {
+      const dueDateObj = new Date(dueDate);
+      const conceptionDate = new Date(dueDateObj);
+      conceptionDate.setDate(conceptionDate.getDate() - 280);
+      user.pregnancyInfo.conceptionDate = conceptionDate;
+    }
+  }
+
+  await user.save();
+
+  res.status(200).json({
+    success: true,
+    message: 'Cập nhật thông tin thành công',
+    data: {
+      user: {
+        id: user._id,
+        phone: user.phone,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        avatar: user.avatar,
+        bio: user.bio,
+        isVerified: user.isVerified,
+        pregnancyInfo: user.pregnancyInfo || undefined,
+      },
+    },
+  });
+});
+
+/**
+ * @route   PUT /api/auth/change-password
+ * @desc    Change user password
+ * @access  Private
+ */
+exports.changePassword = asyncHandler(async (req, res) => {
+  const userId = req.user.id;
+  const { oldPassword, newPassword } = req.body;
+
+  // Find user
+  const user = await User.findById(userId).select('+password');
+  if (!user) {
+    throw new APIError('Người dùng không tồn tại', 404);
+  }
+
+  // Check if user has password (not social login only)
+  if (!user.password) {
+    throw new APIError('Tài khoản đăng nhập bằng mạng xã hội không thể đổi mật khẩu', 400);
+  }
+
+  // Verify old password
+  const isPasswordValid = await user.comparePassword(oldPassword);
+  if (!isPasswordValid) {
+    throw new APIError('Mật khẩu hiện tại không đúng', 401);
+  }
+
+  // Update password
+  user.password = newPassword;
+  await user.save();
+
+  res.status(200).json({
+    success: true,
+    message: 'Đổi mật khẩu thành công',
+  });
+});
+
+/**
+ * @route   POST /api/auth/upload-avatar
+ * @desc    Upload avatar image
+ * @access  Private
+ */
+exports.uploadAvatar = asyncHandler(async (req, res) => {
+  if (!req.file) {
+    throw new APIError('Vui lòng chọn file ảnh', 400);
+  }
+
+  // Generate avatar URL
+  const avatarUrl = `${req.protocol}://${req.get('host')}/uploads/avatars/${req.file.filename}`;
+
+  res.status(200).json({
+    success: true,
+    message: 'Upload avatar thành công',
+    data: {
+      avatarUrl,
+    },
+  });
+});
+
+/**
+ * @route   DELETE /api/auth/account
+ * @desc    Delete user account (permanent deletion)
+ * @access  Private
+ */
+exports.deleteAccount = asyncHandler(async (req, res) => {
+  const userId = req.user.id;
+  const { password } = req.body;
+
+  // Find user
+  const user = await User.findById(userId).select('+password');
+  if (!user) {
+    throw new APIError('Người dùng không tồn tại', 404);
+  }
+
+  // Verify password for regular users (not social login)
+  if (user.password && !user.socialProvider) {
+    if (!password) {
+      throw new APIError('Vui lòng nhập mật khẩu để xác nhận', 400);
+    }
+    const isPasswordValid = await user.comparePassword(password);
+    if (!isPasswordValid) {
+      throw new APIError('Mật khẩu không đúng', 401);
+    }
+  }
+
+  // Revoke all refresh tokens
+  await tokenService.revokeAllUserTokens(userId);
+
+  // Delete user account (permanent deletion)
+  await user.deleteOne();
+
+  res.status(200).json({
+    success: true,
+    message: 'Tài khoản đã được xóa thành công',
   });
 });
 

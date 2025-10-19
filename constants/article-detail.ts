@@ -27,6 +27,7 @@ export const ArticleDetailColors = {
   tagBorder: '#DEE0E4',
   divider: '#F0F0F1',
   primary: '#FF5256',
+  error: '#FF5256',
   commentBg: '#F7F7F7',
 };
 

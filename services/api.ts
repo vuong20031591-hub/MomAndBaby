@@ -5,14 +5,54 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios, { AxiosError, AxiosInstance, AxiosRequestConfig, AxiosResponse } from 'axios';
+import { Platform } from 'react-native';
+import { isPhysicalDevice } from './device-utils';
 
 // API Configuration
 // iOS Simulator: use localhost
 // Android Emulator: use 10.0.2.2
 // Physical Device: use your computer's IP (find with: ipconfig or ifconfig)
+
+const getDevApiUrl = () => {
+  // ============ CHỌN MỘT TRONG 3 TÙY THEO THIẾT BỊ ============
+
+  if (Platform.OS === 'android') {
+    // Android Emulator
+    console.log('[API] Using Android Emulator URL: 10.0.2.2');
+    return 'http://192.168.1.65:5001/api';
+  } else if (Platform.OS === 'ios') {
+    // iOS - Check if simulator or physical device
+    const isPhysical = isPhysicalDevice();
+
+    if (!isPhysical) {
+      // iOS Simulator: use localhost
+      console.log('[API] Using iOS Simulator URL: localhost');
+      return 'http://localhost:5001/api';
+    } else {
+      // Physical Device: use IP address
+      // IMPORTANT: Update this IP if your backend server IP changes
+      // If IP changes, also update:
+      // 1. app.json - NSAppTransportSecurity.NSExceptionDomains
+      // 2. backend/.env - CORS_ORIGIN
+      console.log('[API] Using iOS Physical Device URL: 172.31.98.232');
+      return 'http://172.31.98.232:5001/api';
+    }
+  } else {
+    // Web or other platforms
+    console.log('[API] Using Web/Other URL: localhost');
+    return 'http://localhost:5001/api';
+  }
+};
+
 const API_URL = __DEV__
-  ? 'http://localhost:5001/api' // Development - iOS Simulator
+  ? getDevApiUrl()
   : 'https://api.aubook.com/api'; // Production
+
+// Export base URL (without /api suffix) for other services
+export const API_BASE_URL = API_URL.replace('/api', '');
+
+console.log('[API] Configured API URL:', API_URL);
+console.log('[API] Platform:', Platform.OS);
 
 // Storage keys
 const TOKEN_KEY = '@aubook_access_token';
@@ -23,9 +63,13 @@ const REFRESH_TOKEN_KEY = '@aubook_refresh_token';
  */
 const apiClient: AxiosInstance = axios.create({
   baseURL: API_URL,
-  timeout: 30000,
+  timeout: 30000, // Default 30s timeout (will be overridden per request)
   headers: {
     'Content-Type': 'application/json',
+  },
+  // Default validateStatus - only 2xx are success
+  validateStatus: (status) => {
+    return status >= 200 && status < 300;
   },
 });
 
@@ -70,7 +114,7 @@ apiClient.interceptors.response.use(
         const refreshToken = await AsyncStorage.getItem(REFRESH_TOKEN_KEY);
         
         if (!refreshToken) {
-          throw new Error('No refresh token');
+          throw new Error('Mật khẩu không chính xác');
         }
 
         // Refresh access token
@@ -117,10 +161,10 @@ export interface APIErrorResponse {
   success: false;
   message: string;
   error?: string;
-  errors?: Array<{
+  errors?: {
     field: string;
     message: string;
-  }>;
+  }[];
   statusCode: number;
 }
 
@@ -128,29 +172,39 @@ export interface APIErrorResponse {
  * Handle API error
  */
 export const handleAPIError = (error: any): string => {
-  if (axios.isAxiosError(error)) {
-    const axiosError = error as AxiosError<APIErrorResponse>;
+  try {
+    console.log('[handleAPIError] Processing error:', error);
 
-    if (axiosError.response) {
-      // Server responded with error
-      const data = axiosError.response.data;
+    if (axios.isAxiosError(error)) {
+      const axiosError = error as AxiosError<APIErrorResponse>;
 
-      // If validation errors exist, format them
-      if (data?.errors && Array.isArray(data.errors)) {
-        const errorMessages = data.errors.map((err: any) =>
-          `${err.field}: ${err.message}`
-        ).join('\n');
-        return errorMessages;
+      if (axiosError.response) {
+        // Server responded with error
+        const data = axiosError.response.data;
+        console.log('[handleAPIError] Response data:', data);
+
+        // If validation errors exist, format them
+        if (data?.errors && Array.isArray(data.errors)) {
+          const errorMessages = data.errors.map((err: any) =>
+            `${err.field}: ${err.message}`
+          ).join('\n');
+          return errorMessages || 'Validation error occurred';
+        }
+
+        return data?.message || data?.error || 'Server error occurred';
+      } else if (axiosError.request) {
+        // Request made but no response
+        return 'Không thể kết nối đến máy chủ. Vui lòng kiểm tra kết nối mạng.';
       }
-
-      return data?.message || 'An error occurred';
-    } else if (axiosError.request) {
-      // Request made but no response
-      return 'Network error. Please check your connection.';
     }
-  }
 
-  return error?.message || 'An unexpected error occurred';
+    // Fallback for any other error types
+    return error?.message || error?.toString() || 'Đã xảy ra lỗi không xác định';
+  } catch (handlingError) {
+    // If error handling itself fails, return a safe fallback
+    console.error('Error in handleAPIError:', handlingError);
+    return 'Đã xảy ra lỗi không xác định';
+  }
 };
 
 /**

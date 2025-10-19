@@ -7,6 +7,7 @@ import { Dimensions } from 'react-native';
 
 // Base width for scaling (iPhone 14 Pro width)
 const BASE_WIDTH = 393;
+// Fixed screen dimensions for iPhone 17 Pro Max to prevent layout jumping
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 /**
@@ -14,6 +15,132 @@ const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
  */
 export const scaleSize = (size: number): number => {
   return (size * SCREEN_WIDTH) / BASE_WIDTH;
+};
+
+/**
+ * Responsive breakpoints
+ */
+export const Breakpoints = {
+  small: 320,   // iPhone SE
+  medium: 375,  // iPhone 12 mini
+  large: 393,   // iPhone 14 Pro (base)
+  xlarge: 414,  // iPhone 14 Pro Max
+  xxlarge: 428, // iPhone 14 Plus
+  xxxlarge: 460, // iPhone 17 Pro Max and larger
+} as const;
+
+/**
+ * Get responsive value based on screen width
+ */
+export const getResponsiveValue = (values: {
+  small?: number;
+  medium?: number;
+  large: number;
+  xlarge?: number;
+  xxlarge?: number;
+  xxxlarge?: number;
+}): number => {
+  const currentWidth = SCREEN_WIDTH;
+  if (currentWidth <= Breakpoints.small) {
+    return scaleSize(values.small ?? values.large);
+  } else if (currentWidth <= Breakpoints.medium) {
+    return scaleSize(values.medium ?? values.large);
+  } else if (currentWidth <= Breakpoints.large) {
+    return scaleSize(values.large);
+  } else if (currentWidth <= Breakpoints.xlarge) {
+    return scaleSize(values.xlarge ?? values.large);
+  } else if (currentWidth <= Breakpoints.xxlarge) {
+    return scaleSize(values.xxlarge ?? values.xlarge ?? values.large);
+  } else {
+    return scaleSize(values.xxxlarge ?? values.xxlarge ?? values.xlarge ?? values.large);
+  }
+};
+
+/**
+ * Cached responsive positioning for week labels to prevent layout jumping
+ */
+const createWeekLabelPositioning = () => {
+  const baseTop = 370;
+  const baseCenterOffset = 10;
+  const baseLeftOffset = 120;
+
+  return {
+    top: getResponsiveValue({
+      small: baseTop - 5,
+      medium: baseTop,
+      large: baseTop,
+      xlarge: baseTop + 2,
+      xxlarge: baseTop + 5,
+      xxxlarge: baseTop + 8,
+    }),
+    centerTranslateX: getResponsiveValue({
+      small: baseCenterOffset - 2,
+      medium: baseCenterOffset,
+      large: baseCenterOffset,
+      xlarge: baseCenterOffset + 1,
+      xxlarge: baseCenterOffset + 2,
+      xxxlarge: baseCenterOffset + 3,
+    }),
+    leftTranslateX: getResponsiveValue({
+      small: baseLeftOffset - 10,
+      medium: baseLeftOffset - 5,
+      large: baseLeftOffset,
+      xlarge: baseLeftOffset + 5,
+      xxlarge: baseLeftOffset + 10,
+      xxxlarge: baseLeftOffset + 15,
+    }),
+    leftPosition: (() => {
+      const currentWidth = SCREEN_WIDTH;
+      if (currentWidth <= Breakpoints.small) return currentWidth * 0.58;
+      if (currentWidth <= Breakpoints.medium) return currentWidth * 0.60;
+      if (currentWidth <= Breakpoints.large) return currentWidth * 0.62;
+      if (currentWidth <= Breakpoints.xlarge) return currentWidth * 0.63;
+      if (currentWidth <= Breakpoints.xxlarge) return currentWidth * 0.64;
+      return currentWidth * 0.65;
+    })(),
+  };
+};
+
+// Cache the positioning to prevent re-calculation
+export const WEEK_LABEL_POSITIONING = createWeekLabelPositioning();
+export const getWeekLabelPositioning = () => WEEK_LABEL_POSITIONING;
+
+/**
+ * Cached responsive values for common UI elements to prevent layout jumping
+ */
+export const CachedResponsiveValues = {
+  weekNavigationTop: getResponsiveValue({
+    small: 313,
+    medium: 316,
+    large: 318,
+    xlarge: 320,
+    xxlarge: 323,
+    xxxlarge: 327,
+  }),
+  weekLabelFontSize: getResponsiveValue({
+    small: 11,
+    medium: 12,
+    large: 12,
+    xlarge: 13,
+    xxlarge: 14,
+    xxxlarge: 15,
+  }),
+  weekLabelDateTop: getResponsiveValue({
+    small: 288,
+    medium: 291,
+    large: 293,
+    xlarge: 295,
+    xxlarge: 298,
+    xxxlarge: 302,
+  }),
+  weekLabelDateFontSize: getResponsiveValue({
+    small: 13,
+    medium: 14,
+    large: 14,
+    xlarge: 15,
+    xxlarge: 16,
+    xxxlarge: 17,
+  }),
 };
 
 /**
@@ -109,7 +236,7 @@ export const HeaderDimensions = {
  * Week navigation
  */
 export const WeekNavigation = {
-  buttonSize: scaleSize(40),
+  buttonSize: scaleSize(48),
   buttonSpacing: scaleSize(8),
   totalWeeks: 6,
 } as const;
@@ -138,7 +265,7 @@ export const CommunityFeed = {
 export const TabBar = {
   height: scaleSize(80),
   iconSize: scaleSize(24),
-  labelFontSize: scaleSize(12),
+  labelFontSize: scaleSize(11), // Giảm từ 12 -> 11 để "Marketplace" vừa đủ
 } as const;
 
 /**

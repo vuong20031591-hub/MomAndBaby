@@ -24,6 +24,7 @@ export interface Notification {
   isRead: boolean;
   // For connection requests
   canRespond?: boolean;
+  targetId?: string; // Relationship ID for connection requests
 }
 
 export interface NotificationFilter {

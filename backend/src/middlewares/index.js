@@ -7,6 +7,7 @@ const { authenticate, authorize, optionalAuth } = require('./auth');
 const { validateBody, validateQuery, validateParams, schemas } = require('./validation');
 const { APIError, errorHandler, asyncHandler } = require('./errorHandler');
 const { apiLimiter, authLimiter, otpLimiter, createPostLimiter } = require('./rateLimiter');
+const { uploadPostImages } = require('./upload');
 
 module.exports = {
   // Auth
@@ -30,5 +31,8 @@ module.exports = {
   authLimiter,
   otpLimiter,
   createPostLimiter,
+
+  // Upload
+  uploadPostImages,
 };
 

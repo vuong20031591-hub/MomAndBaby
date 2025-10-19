@@ -41,6 +41,18 @@ app-example
 # backend env files
 backend/.env
 
+# OAuth credentials (sensitive)
+backend/OAuth 2.0 Client IDs/
+
+# uploaded files (runtime data)
+backend/uploads/
+
+# AI assistant memory
+.cunzhi-memory/
+
+# web admin env files
+babifam-web-admin/.env*
+
 # generated native folders
 /ios
 /android

@@ -16,18 +16,19 @@ import {
 } from '@/constants/profile';
 import { resetApp } from '@/utils/reset-app';
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import React, { Component } from 'react';
 import {
   Alert,
-  Image,
+  RefreshControl,
   ScrollView,
   StatusBar,
   StyleSheet,
   Text,
   TouchableOpacity,
-  View,
+  View
 } from 'react-native';
 
 /**
@@ -37,11 +38,33 @@ const MenuItem: React.FC<{
   icon: string;
   title: string;
   onPress: () => void;
-}> = ({ icon, title, onPress }) => (
+  hasSubmenu?: boolean;
+  isExpanded?: boolean;
+}> = ({ icon, title, onPress, hasSubmenu, isExpanded }) => (
   <TouchableOpacity style={styles.menuItem} onPress={onPress} activeOpacity={0.7}>
     <Ionicons name={icon as any} size={24} color={ProfileColors.textPrimary} />
     <Text style={styles.menuItemText}>{title}</Text>
-    <Ionicons name="chevron-forward" size={24} color={ProfileColors.textSecondary} />
+    <Ionicons 
+      name={hasSubmenu ? (isExpanded ? "chevron-down" : "chevron-forward") : "chevron-forward"} 
+      size={24} 
+      color={ProfileColors.textSecondary} 
+    />
+  </TouchableOpacity>
+);
+
+/**
+ * Submenu Item Component
+ */
+const SubMenuItem: React.FC<{
+  icon: string;
+  title: string;
+  onPress: () => void;
+}> = ({ icon, title, onPress }) => (
+  <TouchableOpacity style={styles.submenuItem} onPress={onPress} activeOpacity={0.7}>
+    <View style={styles.submenuIconContainer}>
+      <Ionicons name={icon as any} size={20} color={ProfileColors.textSecondary} />
+    </View>
+    <Text style={styles.submenuItemText}>{title}</Text>
   </TouchableOpacity>
 );
 
@@ -50,28 +73,94 @@ const MenuItem: React.FC<{
  */
 const Section: React.FC<{
   title: string;
-  items: Array<{ id: string; title: string; icon: string }>;
-  onItemPress: (id: string) => void;
-}> = ({ title, items, onItemPress }) => (
+  items: any[];
+  onItemPress: (id: string, hasSubmenu: boolean) => void;
+  onSubmenuItemPress: (route: string) => void;
+  expandedMenuId: string | null;
+}> = ({ title, items, onItemPress, onSubmenuItemPress, expandedMenuId }) => (
   <View style={styles.section}>
     <Text style={styles.sectionTitle}>{title}</Text>
     {items.map((item) => (
-      <MenuItem
-        key={item.id}
-        icon={item.icon}
-        title={item.title}
-        onPress={() => onItemPress(item.id)}
-      />
+      <View key={item.id}>
+        <MenuItem
+          icon={item.icon}
+          title={item.title}
+          onPress={() => onItemPress(item.id, !!item.submenu)}
+          hasSubmenu={!!item.submenu}
+          isExpanded={expandedMenuId === item.id}
+        />
+        {item.submenu && expandedMenuId === item.id && (
+          <View style={styles.submenuContainer}>
+            {item.submenu.map((subItem: any) => (
+              <SubMenuItem
+                key={subItem.id}
+                icon={subItem.icon}
+                title={subItem.title}
+                onPress={() => onSubmenuItemPress(subItem.route)}
+              />
+            ))}
+          </View>
+        )}
+      </View>
     ))}
   </View>
 );
 
+interface ProfileScreenState {
+  userName: string;
+  userAvatar: string | null;
+  isLoading: boolean;
+  refreshing: boolean;
+  expandedMenuId: string | null;
+}
+
 /**
  * Profile Screen Component
  */
-export class ProfileScreen extends Component {
-  handleMenuItemPress = (itemId: string) => {
+export class ProfileScreen extends Component<{}, ProfileScreenState> {
+  state: ProfileScreenState = {
+    userName: ProfileText.defaultName,
+    userAvatar: null,
+    isLoading: true,
+    refreshing: false,
+    expandedMenuId: null,
+  };
+
+  componentDidMount() {
+    this.loadUserInfo();
+  }
+
+  loadUserInfo = async () => {
+    try {
+      const authService = require('@/services/auth.service').default;
+      const userInfo = await authService.getCurrentUser();
+      this.setState({ 
+        userName: userInfo.name || ProfileText.defaultName,
+        userAvatar: userInfo.avatar || null,
+        isLoading: false 
+      });
+    } catch (error: any) {
+      console.error('[ProfileScreen] Load user error:', error);
+      this.setState({ isLoading: false });
+    }
+  };
+
+  handleRefresh = async () => {
+    this.setState({ refreshing: true });
+    await this.loadUserInfo();
+    this.setState({ refreshing: false });
+  };
+
+  handleMenuItemPress = (itemId: string, hasSubmenu: boolean) => {
     console.log('Menu item pressed:', itemId);
+
+    // If menu has submenu, toggle expand/collapse
+    if (hasSubmenu) {
+      this.setState(prevState => ({
+        expandedMenuId: prevState.expandedMenuId === itemId ? null : itemId,
+      }));
+      return;
+    }
 
     // Navigate to Personal Info screen
     if (itemId === 'personal-info') {
@@ -79,20 +168,29 @@ export class ProfileScreen extends Component {
       return;
     }
 
+    // Navigate to Notifications screen
+    if (itemId === 'notification') {
+      router.push('/notifications' as any);
+      return;
+    }
+
     // TODO: Navigate to other screens
     Alert.alert('Thông báo', `Tính năng "${itemId}" sẽ được phát triển sau`);
+  };
+
+  handleNotificationPress = () => {
+    console.log('Notification button pressed');
+    router.push('/notifications' as any);
+  };
+
+  handleSubmenuItemPress = (route: string) => {
+    router.push(route as any);
   };
 
   handleLogout = () => {
     Alert.alert(
       'Đăng xuất',
-      'Bạn có chắc chắn muốn đăng xuất?\n\n' +
-        'Tất cả dữ liệu sẽ bị xóa:\n' +
-        '• Thông tin đăng nhập\n' +
-        '• Tokens\n' +
-        '• User role\n' +
-        '• Onboarding status\n\n' +
-        'App sẽ quay về màn hình Onboarding.',
+      'Bạn có chắc chắn muốn đăng xuất?',
       [
         {
           text: 'Hủy',
@@ -104,7 +202,7 @@ export class ProfileScreen extends Component {
           onPress: async () => {
             try {
               await resetApp();
-              Alert.alert('✅ Thành công', 'Đã đăng xuất thành công');
+              Alert.alert('Thành công', 'Đã đăng xuất thành công');
             } catch (error: any) {
               Alert.alert('❌ Lỗi', error.message || 'Không thể đăng xuất');
             }
@@ -127,7 +225,11 @@ export class ProfileScreen extends Component {
           />
           <View style={styles.headerContent}>
             <Text style={styles.title}>{ProfileText.title}</Text>
-            <TouchableOpacity style={styles.notificationButton} activeOpacity={0.7}>
+            <TouchableOpacity 
+              style={styles.notificationButton} 
+              onPress={this.handleNotificationPress}
+              activeOpacity={0.7}
+            >
               <Ionicons name="notifications-outline" size={24} color={ProfileColors.textPrimary} />
             </TouchableOpacity>
           </View>
@@ -136,19 +238,40 @@ export class ProfileScreen extends Component {
         {/* Profile Info */}
         <View style={styles.profileContainer}>
           <View style={styles.avatar}>
-            <Ionicons name="person" size={60} color={ProfileColors.textSecondary} />
+            {this.state.userAvatar ? (
+              <Image
+                source={{ uri: this.state.userAvatar }}
+                style={styles.avatarImage}
+                contentFit="cover"
+              />
+            ) : (
+              <Ionicons name="person" size={60} color={ProfileColors.textSecondary} />
+            )}
           </View>
-          <Text style={styles.name}>{ProfileText.defaultName}</Text>
+          <Text style={styles.name}>{this.state.userName}</Text>
         </View>
 
         {/* Menu Sections */}
-        <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
+        <ScrollView 
+          style={styles.scrollView} 
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={this.state.refreshing}
+              onRefresh={this.handleRefresh}
+              colors={[ProfileColors.primary]}
+              tintColor={ProfileColors.primary}
+            />
+          }
+        >
           <View style={styles.sectionsContainer}>
             {/* Personal Section */}
             <Section
               title={ProfileText.personalSection}
               items={PERSONAL_MENU}
               onItemPress={this.handleMenuItemPress}
+              onSubmenuItemPress={this.handleSubmenuItemPress}
+              expandedMenuId={this.state.expandedMenuId}
             />
 
             {/* App Section */}
@@ -156,6 +279,8 @@ export class ProfileScreen extends Component {
               title={ProfileText.appSection}
               items={APP_MENU}
               onItemPress={this.handleMenuItemPress}
+              onSubmenuItemPress={this.handleSubmenuItemPress}
+              expandedMenuId={this.state.expandedMenuId}
             />
 
             {/* Policy Section */}
@@ -163,6 +288,8 @@ export class ProfileScreen extends Component {
               title={ProfileText.policySection}
               items={POLICY_MENU}
               onItemPress={this.handleMenuItemPress}
+              onSubmenuItemPress={this.handleSubmenuItemPress}
+              expandedMenuId={this.state.expandedMenuId}
             />
 
             {/* Logout Button */}
@@ -234,6 +361,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#F0F0F1',
     justifyContent: 'center',
     alignItems: 'center',
+    overflow: 'hidden',
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%',
   },
   name: {
     fontSize: scaleSize(ProfileFontSizes.name),
@@ -270,6 +402,34 @@ const styles = StyleSheet.create({
     fontWeight: '400',
     color: ProfileColors.textPrimary,
     lineHeight: scaleSize(24),
+  },
+  submenuContainer: {
+    marginTop: scaleSize(8),
+    marginLeft: scaleSize(11),
+    paddingLeft: scaleSize(8),
+    borderLeftWidth: 2,
+    borderLeftColor: '#E5E5E5',
+  },
+  submenuItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: scaleSize(12),
+  },
+  submenuIconContainer: {
+    width: scaleSize(32),
+    height: scaleSize(32),
+    borderRadius: scaleSize(16),
+    backgroundColor: '#F5F5F5',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: scaleSize(12),
+  },
+  submenuItemText: {
+    flex: 1,
+    fontSize: scaleSize(14),
+    fontWeight: '400',
+    color: ProfileColors.textSecondary,
+    lineHeight: scaleSize(20),
   },
   logoutButton: {
     flexDirection: 'row',

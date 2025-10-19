@@ -11,22 +11,24 @@ import {
     CategoryDetailSpacing,
     scaleSize
 } from '@/constants/category-detail';
-import { CATEGORIES } from '@/constants/handbook';
-import { getArticlesByCategoryId } from '@/data/categoryArticles';
-import { CategoryDetailState } from '@/types/category-detail';
+import handbookService, { HandbookArticle, HandbookCategory } from '@/services/handbook.service';
+import { getImageUrl } from '@/utils/image-url';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import React, { Component } from 'react';
 import {
+    ActivityIndicator,
+    Alert,
     Animated,
     Image,
+    RefreshControl,
     ScrollView,
     StatusBar,
     StyleSheet,
     Text,
     TouchableOpacity,
-    View,
+    View
 } from 'react-native';
 
 /**
@@ -48,7 +50,7 @@ const ArticleCard: React.FC<{
   onPress: () => void;
 }> = ({ title, description, thumbnail, onPress }) => (
   <TouchableOpacity style={styles.articleCard} onPress={onPress} activeOpacity={0.7}>
-    <Image source={{ uri: thumbnail }} style={styles.thumbnail} resizeMode="cover" />
+    <Image source={{ uri: getImageUrl(thumbnail) || thumbnail }} style={styles.thumbnail} resizeMode="cover" />
     <View style={styles.articleContent}>
       <Text style={styles.articleTitle} numberOfLines={2}>
         {title}
@@ -67,14 +69,30 @@ interface CategoryDetailScreenProps {
   categoryId: string;
 }
 
+interface CategoryDetailScreenState {
+  category: HandbookCategory | null;
+  articles: HandbookArticle[];
+  loading: boolean;
+  refreshing: boolean;
+  error: string | null;
+  // Animation values
+  headerOpacity: Animated.Value;
+  contentOpacity: Animated.Value;
+  contentTranslateY: Animated.Value;
+}
+
 export class CategoryDetailScreen extends Component<
   CategoryDetailScreenProps,
-  CategoryDetailState
+  CategoryDetailScreenState
 > {
   constructor(props: CategoryDetailScreenProps) {
     super(props);
     this.state = {
-      articles: getArticlesByCategoryId(props.categoryId),
+      category: null,
+      articles: [],
+      loading: true,
+      refreshing: false,
+      error: null,
       // Animation values
       headerOpacity: new Animated.Value(0),
       contentOpacity: new Animated.Value(0),
@@ -82,8 +100,56 @@ export class CategoryDetailScreen extends Component<
     };
   }
 
-  componentDidMount() {
-    // Trigger animations
+  async componentDidMount() {
+    await this.loadData();
+  }
+
+  loadData = async () => {
+    try {
+      this.setState({ loading: true, error: null });
+
+      // Load category and articles from API
+      const [categoryData, articlesData] = await Promise.all([
+        handbookService.getCategory(this.props.categoryId),
+        handbookService.getArticlesByCategory(this.props.categoryId),
+      ]);
+
+      this.setState({
+        category: categoryData,
+        articles: articlesData.articles,
+        loading: false,
+      });
+
+      // Trigger animations after data loaded
+      this.startAnimations();
+    } catch (err) {
+      this.setState({
+        error: err instanceof Error ? err.message : 'Không thể tải dữ liệu',
+        loading: false,
+      });
+      Alert.alert('Lỗi', 'Không thể tải dữ liệu. Vui lòng thử lại.');
+    }
+  };
+
+  handleRefresh = async () => {
+    this.setState({ refreshing: true });
+    try {
+      const [categoryData, articlesData] = await Promise.all([
+        handbookService.getCategory(this.props.categoryId),
+        handbookService.getArticlesByCategory(this.props.categoryId),
+      ]);
+      this.setState({
+        category: categoryData,
+        articles: articlesData.articles,
+      });
+    } catch (err) {
+      Alert.alert('Lỗi', 'Không thể tải lại dữ liệu');
+    } finally {
+      this.setState({ refreshing: false });
+    }
+  };
+
+  startAnimations = () => {
     Animated.stagger(100, [
       // Header animation
       Animated.timing(this.state.headerOpacity, {
@@ -105,7 +171,7 @@ export class CategoryDetailScreen extends Component<
         }),
       ]),
     ]).start();
-  }
+  };
 
   handleBack = () => {
     router.back();
@@ -116,13 +182,34 @@ export class CategoryDetailScreen extends Component<
   };
 
   render() {
-    const { categoryId } = this.props;
-    const { articles, headerOpacity, contentOpacity, contentTranslateY } = this.state;
+    const { category, articles, loading, error, headerOpacity, contentOpacity, contentTranslateY } = this.state;
 
-    // Find category
-    const category = CATEGORIES.find((cat) => cat.id === categoryId);
-    if (!category) {
-      return null;
+    // Loading state
+    if (loading) {
+      return (
+        <View style={styles.container}>
+          <StatusBar barStyle="dark-content" />
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator size="large" color={CategoryDetailColors.primary} />
+            <Text style={styles.loadingText}>Đang tải...</Text>
+          </View>
+        </View>
+      );
+    }
+
+    // Error state
+    if (error || !category) {
+      return (
+        <View style={styles.container}>
+          <StatusBar barStyle="dark-content" />
+          <View style={styles.headerBar}>
+            <BackButton onPress={this.handleBack} />
+          </View>
+          <View style={styles.loadingContainer}>
+            <Text style={styles.errorText}>{error || 'Không tìm thấy danh mục'}</Text>
+          </View>
+        </View>
+      );
     }
 
     return (
@@ -132,7 +219,7 @@ export class CategoryDetailScreen extends Component<
         {/* Header Image with Gradients */}
         <Animated.View style={[styles.headerContainer, { opacity: headerOpacity }]}>
           {/* Background Image */}
-          <Image source={category.image} style={styles.headerImage} resizeMode="cover" />
+          <Image source={{ uri: getImageUrl(category.image) || category.image }} style={styles.headerImage} resizeMode="cover" />
 
           {/* Top Gradient */}
           <LinearGradient
@@ -159,7 +246,18 @@ export class CategoryDetailScreen extends Component<
         </Animated.View>
 
         {/* Articles List */}
-        <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
+        <ScrollView 
+          style={styles.scrollView} 
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={this.state.refreshing}
+              onRefresh={this.handleRefresh}
+              colors={[CategoryDetailColors.primary]}
+              tintColor={CategoryDetailColors.primary}
+            />
+          }
+        >
           <Animated.View
             style={{
               opacity: contentOpacity,
@@ -168,11 +266,11 @@ export class CategoryDetailScreen extends Component<
             <View style={styles.articlesList}>
               {articles.map((article) => (
                 <ArticleCard
-                  key={article.id}
+                  key={article._id}
                   title={article.title}
                   description={article.description}
                   thumbnail={article.thumbnail}
-                  onPress={() => this.handleArticlePress(article.id)}
+                  onPress={() => this.handleArticlePress(article.articleId)}
                 />
               ))}
             </View>
@@ -290,6 +388,22 @@ const styles = StyleSheet.create({
   emptyText: {
     fontSize: scaleSize(16),
     color: CategoryDetailColors.textSecondary,
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: scaleSize(CategoryDetailSpacing.contentHorizontal),
+  },
+  loadingText: {
+    fontSize: scaleSize(CategoryDetailFontSizes.articleDescription),
+    color: CategoryDetailColors.textSecondary,
+    marginTop: scaleSize(16),
+  },
+  errorText: {
+    fontSize: scaleSize(CategoryDetailFontSizes.articleDescription),
+    color: CategoryDetailColors.error || '#FF3B30',
+    textAlign: 'center',
   },
 });
 

@@ -22,7 +22,7 @@ const notificationSchema = new mongoose.Schema(
       type: String,
       required: [true, 'Type is required'],
       enum: {
-        values: ['like', 'comment', 'share', 'follow', 'family_request'],
+        values: ['like', 'comment', 'share', 'follow', 'family_request', 'family_accepted', 'family_rejected'],
         message: 'Invalid notification type',
       },
     },
@@ -31,13 +31,13 @@ const notificationSchema = new mongoose.Schema(
     targetType: {
       type: String,
       enum: {
-        values: ['post', 'comment', 'relationship', null],
+        values: ['post', 'comment', 'relationship', 'handbookArticle', 'handbookComment', null],
         message: 'Invalid target type',
       },
       default: null,
     },
     targetId: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: mongoose.Schema.Types.Mixed, // Support both ObjectId and String (for articleId)
       default: null,
     },
 

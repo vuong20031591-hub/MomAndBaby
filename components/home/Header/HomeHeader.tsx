@@ -3,12 +3,12 @@
  * Header với background image, notification, countdown, weight/length info
  */
 
-import React from 'react';
-import { View, StyleSheet, ImageBackground, Text, TouchableOpacity } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { FontSizes, HomeColors, scaleSize } from '@/constants/home';
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import React from 'react';
+import { ImageBackground, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { NotificationButton } from './NotificationButton';
-import { HomeColors, scaleSize, FontSizes } from '@/constants/home';
 
 interface HomeHeaderProps {
   onNotificationPress: () => void;
@@ -53,7 +53,9 @@ export const HomeHeader: React.FC<HomeHeaderProps> = ({
             onPress={onCountdownPress}
             activeOpacity={0.7}
           >
-            <Text style={styles.countdownText}>Đếm ngược {countdownDays} ngày</Text>
+            <Text style={styles.countdownText}>
+              Đếm ngược {countdownDays !== undefined && countdownDays !== null && countdownDays > 0 ? countdownDays : '--'} ngày
+            </Text>
           </TouchableOpacity>
 
           {/* Weight and Length Info */}

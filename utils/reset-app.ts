@@ -8,20 +8,20 @@ import { router } from 'expo-router';
 
 /**
  * Reset app về trạng thái ban đầu
- * Xóa tất cả dữ liệu trong AsyncStorage và chuyển về trang Onboarding
+ * Xóa tất cả dữ liệu trong AsyncStorage và chuyển về trang Select Account
  */
 export const resetApp = async (): Promise<void> => {
   try {
     console.log('[Reset App] Starting app reset...');
-    
+
     // Xóa tất cả dữ liệu trong AsyncStorage
     await AsyncStorage.clear();
     console.log('[Reset App] AsyncStorage cleared');
-    
-    // Chuyển về trang Onboarding
-    router.replace('/onboarding');
-    console.log('[Reset App] Navigated to onboarding');
-    
+
+    // Chuyển về trang Select Account
+    router.replace('/select-account');
+    console.log('[Reset App] Navigated to select-account');
+
     console.log('[Reset App] App reset completed!');
   } catch (error) {
     console.error('[Reset App] Error resetting app:', error);
@@ -62,29 +62,5 @@ export const clearUserRole = async (): Promise<void> => {
   }
 };
 
-/**
- * Kiểm tra xem app đã được onboarding chưa
- */
-export const hasCompletedOnboarding = async (): Promise<boolean> => {
-  try {
-    const value = await AsyncStorage.getItem('hasCompletedOnboarding');
-    return value === 'true';
-  } catch (error) {
-    console.error('[Reset App] Error checking onboarding status:', error);
-    return false;
-  }
-};
 
-/**
- * Đánh dấu đã hoàn thành onboarding
- */
-export const setOnboardingCompleted = async (): Promise<void> => {
-  try {
-    await AsyncStorage.setItem('hasCompletedOnboarding', 'true');
-    console.log('[Reset App] Onboarding marked as completed');
-  } catch (error) {
-    console.error('[Reset App] Error setting onboarding status:', error);
-    throw error;
-  }
-};
 

@@ -16,9 +16,11 @@ export const scaleSize = (size: number): number => {
  * Colors
  */
 export const CategoryDetailColors = {
+  primary: '#FF5256',
   background: '#FFFFFF',
   textPrimary: '#0D0D0D',
   textSecondary: '#666666',
+  error: '#FF5256',
   gradientStart: 'rgba(255, 217, 204, 1)',
   gradientEnd: 'rgba(255, 217, 204, 0)',
   gradientBottomStart: 'rgba(255, 255, 255, 0)',

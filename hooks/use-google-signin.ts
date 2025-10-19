@@ -1,25 +1,18 @@
 /**
  * useGoogleSignIn Hook
- * Hook để xử lý Google Sign In
+ * Hook để xử lý Google Sign In với OAuth thực
  */
 
 import type { GoogleUserInfo } from '@/services/social-auth.service';
 import * as Google from 'expo-auth-session/providers/google';
+import Constants from 'expo-constants';
 import { useEffect, useState } from 'react';
 
-// Google Client IDs
-// TODO: Thay thế bằng Client IDs thực tế từ Google Cloud Console
-// Hướng dẫn lấy Client IDs: docs/SETUP-SOCIAL-LOGIN.md
+// Google Client IDs từ app.json
 const GOOGLE_CONFIG = {
-  // iOS Client ID - Lấy từ Google Cloud Console > Credentials > iOS
-  iosClientId: '1234567890-abcdefghijklmnopqrstuvwxyz123456.apps.googleusercontent.com',
-
-  // Android Client ID - Lấy từ Google Cloud Console > Credentials > Android
-  androidClientId: '1234567890-abcdefghijklmnopqrstuvwxyz123456.apps.googleusercontent.com',
-
-  // Web Client ID - Lấy từ Google Cloud Console > Credentials > Web
-  // BẮT BUỘC: Web Client ID cần thiết cho cả iOS và Android
-  webClientId: '1234567890-abcdefghijklmnopqrstuvwxyz123456.apps.googleusercontent.com',
+  iosClientId: Constants.expoConfig?.extra?.googleAuth?.iosClientId || '534684063963-8djm67lalq7dbihchi3gubcsksqd85ro.apps.googleusercontent.com',
+  androidClientId: Constants.expoConfig?.extra?.googleAuth?.androidClientId || '534684063963-20ld1pohcurvpu7d1f96m0drop22cc67.apps.googleusercontent.com',
+  webClientId: Constants.expoConfig?.extra?.googleAuth?.webClientId || '534684063963-fpd6mh58q978bv85iot0bhp3gm3kgu3n.apps.googleusercontent.com',
 };
 
 export const useGoogleSignIn = () => {
@@ -93,9 +86,8 @@ export const useGoogleSignIn = () => {
       console.log('[Google Sign In] Starting sign in...');
       setLoading(true);
       setError(null);
-      setUserInfo(null); // Reset user info
+      setUserInfo(null);
 
-      // Check if request is ready
       if (!request) {
         console.error('[Google Sign In] Request not ready');
         setError('Google Sign In chưa sẵn sàng. Vui lòng thử lại.');
@@ -104,10 +96,14 @@ export const useGoogleSignIn = () => {
       }
 
       console.log('[Google Sign In] Prompting user...');
-      const result = await promptAsync();
+      const result = await promptAsync({ useProxy: false });
+      console.log('[Google Sign In] Prompt result:', result?.type);
 
-      // Note: Loading state will be managed by useEffect based on response
-      console.log('[Google Sign In] Prompt result:', result.type);
+      if (!result) {
+        console.warn('[Google Sign In] No result from promptAsync');
+        setLoading(false);
+        return;
+      }
     } catch (err: any) {
       console.error('[Google Sign In] Sign in error:', err);
       setError(err.message || 'Đăng nhập Google thất bại');

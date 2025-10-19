@@ -67,7 +67,7 @@ export const ProfileFontSizes = {
  */
 export const ProfileText = {
   title: 'Tài khoản',
-  defaultName: 'Nguyễn Văn A',
+  defaultName: 'Người dùng',
   
   // Sections
   personalSection: 'Cá nhân',
@@ -94,6 +94,14 @@ export interface MenuItem {
   title: string;
   icon: string;
   onPress?: () => void;
+  submenu?: SubMenuItem[];
+}
+
+export interface SubMenuItem {
+  id: string;
+  title: string;
+  icon: string;
+  route: string;
 }
 
 export const PERSONAL_MENU: MenuItem[] = [
@@ -101,6 +109,31 @@ export const PERSONAL_MENU: MenuItem[] = [
     id: 'personal-info',
     title: ProfileText.personalInfo,
     icon: 'person-outline',
+  },
+  {
+    id: 'posts-menu',
+    title: 'Bài viết',
+    icon: 'document-text-outline',
+    submenu: [
+      {
+        id: 'my-posts',
+        title: 'Bài viết của tôi',
+        icon: 'create-outline',
+        route: '/my-posts',
+      },
+      {
+        id: 'saved-posts',
+        title: 'Bài viết đã lưu',
+        icon: 'bookmark-outline',
+        route: '/saved-posts',
+      },
+      {
+        id: 'liked-posts',
+        title: 'Bài viết đã thích',
+        icon: 'heart-outline',
+        route: '/liked-posts',
+      },
+    ],
   },
 ];
 

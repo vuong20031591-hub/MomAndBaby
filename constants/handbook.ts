@@ -22,6 +22,9 @@ export const HandbookColors = {
   neutralN01: '#F7F7F7',
   neutralN02: '#E8E8E8',
   
+  // Status
+  error: '#FF5256',
+  
   // Overlay
   imageOverlay: 'rgba(0, 0, 0, 0.4)',
 };
@@ -33,6 +36,11 @@ export const Typography = {
     fontWeight: '700' as const,
     lineHeight: 24,
     letterSpacing: 0.15,
+  },
+  body02: {
+    fontSize: 16,
+    fontWeight: '400' as const,
+    lineHeight: 24,
   },
   body03: {
     fontSize: 16,
@@ -70,50 +78,62 @@ export const Layout = {
   categoryCardBorderRadius: 8,
 };
 
+// Category Images Mapping (categoryId -> local image)
+export const CATEGORY_IMAGES: Record<string, any> = {
+  '1': require('@/assets/images/handbook/category-thai-nhi-5de114.png'),
+  '2': require('@/assets/images/handbook/category-dinh-duong.png'),
+  '3': require('@/assets/images/handbook/category-sinh-no.png'),
+  '4': require('@/assets/images/handbook/category-van-de.png'),
+  '5': require('@/assets/images/handbook/category-thay-doi.png'),
+  '6': require('@/assets/images/handbook/category-kham-thai.png'),
+  '7': require('@/assets/images/handbook/category-thai-giao.png'),
+  '8': require('@/assets/images/handbook/category-van-de.png'), // TODO: Add category-sau-sinh.png
+};
+
 // Categories Data
 export const CATEGORIES: Category[] = [
   // Row 1
   {
     id: '1',
     title: 'Thai nhi theo tuần',
-    image: require('@/assets/images/handbook/category-thai-nhi-5de114.png'),
+    image: CATEGORY_IMAGES['1'],
     description: 'Theo dõi sự phát triển của thai nhi qua từng tuần',
   },
   {
     id: '5',
     title: 'Thay đổi của mẹ',
-    image: require('@/assets/images/handbook/category-thay-doi.png'),
+    image: CATEGORY_IMAGES['5'],
     description: 'Những thay đổi trong thai kỳ',
   },
   {
     id: '2',
     title: 'Dinh dưỡng',
-    image: require('@/assets/images/handbook/category-dinh-duong.png'),
+    image: CATEGORY_IMAGES['2'],
     description: 'Chế độ dinh dưỡng cho mẹ bầu',
   },
   {
     id: '6',
     title: 'Khám thai',
-    image: require('@/assets/images/handbook/category-kham-thai.png'),
+    image: CATEGORY_IMAGES['6'],
     description: 'Lịch khám thai và các xét nghiệm',
   },
   // Row 2
   {
     id: '3',
     title: 'Sinh nở',
-    image: require('@/assets/images/handbook/category-sinh-no.png'),
+    image: CATEGORY_IMAGES['3'],
     description: 'Kiến thức về quá trình sinh nở',
   },
   {
     id: '7',
     title: 'Thai giáo',
-    image: require('@/assets/images/handbook/category-thai-giao.png'),
+    image: CATEGORY_IMAGES['7'],
     description: 'Thai giáo và giao tiếp với bé',
   },
   {
     id: '4',
     title: 'Các vấn đề\nthường gặp',
-    image: require('@/assets/images/handbook/category-van-de.png'),
+    image: CATEGORY_IMAGES['4'],
     description: 'Giải đáp các vấn đề thường gặp',
   },
 ];

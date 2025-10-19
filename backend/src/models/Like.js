@@ -16,8 +16,8 @@ const likeSchema = new mongoose.Schema(
       type: String,
       required: [true, 'Target type is required'],
       enum: {
-        values: ['post', 'comment'],
-        message: 'Target type must be post or comment',
+        values: ['post', 'comment', 'article', 'handbookComment'],
+        message: 'Target type must be post, comment, article, or handbookComment',
       },
     },
     targetId: {

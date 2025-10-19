@@ -14,15 +14,48 @@ const { asyncHandler, APIError } = require('../middlewares/errorHandler');
 exports.searchMother = asyncHandler(async (req, res) => {
   const { phone } = req.body;
 
+  console.log('[SearchMother] ========== SEARCH MOTHER ==========');
+  console.log('[SearchMother] Searching for mother with phone:', phone);
+  console.log('[SearchMother] Phone type:', typeof phone);
+  console.log('[SearchMother] Phone length:', phone?.length);
+
+  // Debug: Find all users with this phone (ignore role and isActive)
+  const allUsersWithPhone = await User.find({ phone });
+  console.log('[SearchMother] All users with this phone:', allUsersWithPhone.map(u => ({
+    id: u._id,
+    phone: u.phone,
+    role: u.role,
+    isActive: u.isActive,
+    name: u.name,
+  })));
+
+  // Debug: Find all pregnant users
+  const allPregnantUsers = await User.find({ role: 'pregnant' });
+  console.log('[SearchMother] All pregnant users:', allPregnantUsers.map(u => ({
+    id: u._id,
+    phone: u.phone,
+    role: u.role,
+    isActive: u.isActive,
+    name: u.name,
+  })));
+
   // Find mother
   const mother = await User.findOne({ phone, role: 'pregnant', isActive: true });
 
   if (!mother) {
-    throw new APIError('Mother not found', 404);
+    console.log('[SearchMother] Mother not found with query:', { phone, role: 'pregnant', isActive: true });
+    throw new APIError('Không tìm thấy tài khoản mẹ bầu với số điện thoại này', 404);
   }
+
+  console.log('[SearchMother] Mother found:', {
+    id: mother._id,
+    name: mother.name,
+    phone: mother.phone,
+  });
 
   res.status(200).json({
     success: true,
+    message: 'Tìm thấy tài khoản mẹ bầu',
     data: {
       mother: {
         id: mother._id,
@@ -147,11 +180,25 @@ exports.respondRequest = asyncHandler(async (req, res) => {
   relationship.respondedAt = new Date();
   await relationship.save();
 
+  // Update the original notification (mother's notification)
+  await Notification.findOneAndUpdate(
+    {
+      recipientId: req.userId,
+      targetId: relationship._id,
+      type: 'family_request',
+    },
+    {
+      type: status === 'accepted' ? 'family_accepted' : 'family_rejected',
+      isRead: true,
+    }
+  );
+
   // Create notification for family member
+  const notificationType = status === 'accepted' ? 'family_accepted' : 'family_rejected';
   await Notification.create({
     recipientId: relationship.familyId,
     senderId: req.userId,
-    type: 'family_request',
+    type: notificationType,
     targetType: 'relationship',
     targetId: relationship._id,
     content: `${req.user.name} ${status === 'accepted' ? 'accepted' : 'rejected'} your family linking request`,
