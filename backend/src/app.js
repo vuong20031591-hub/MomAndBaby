@@ -7,13 +7,11 @@ const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
 const rateLimit = require('express-rate-limit');
+const path = require('path');
 
 const app = express();
 
-// Security Middleware
-app.use(helmet());
-
-// CORS Configuration
+// CORS Configuration - Must be before helmet for static files
 const corsOptions = {
   origin: process.env.CORS_ORIGIN?.split(',') || '*',
   credentials: true,
@@ -21,9 +19,17 @@ const corsOptions = {
 };
 app.use(cors(corsOptions));
 
+// Security Middleware
+app.use(helmet({
+  crossOriginResourcePolicy: { policy: "cross-origin" }
+}));
+
 // Body Parser
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+
+// Static files - serve uploaded images
+app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 
 // Logging
 if (process.env.NODE_ENV === 'development') {
@@ -62,6 +68,8 @@ app.get('/api', (req, res) => {
       family: '/api/family',
       posts: '/api/posts',
       notifications: '/api/notifications',
+      chat: '/api/chat',
+      handbook: '/api/handbook',
     },
   });
 });
@@ -74,6 +82,9 @@ app.use('/api/posts', require('./routes/posts'));
 app.use('/api/comments', require('./routes/comments'));
 app.use('/api/bookmarks', require('./routes/bookmarks'));
 app.use('/api/notifications', require('./routes/notifications'));
+app.use('/api/chat', require('./routes/chat'));
+app.use('/api/handbook', require('./routes/handbook'));
+app.use('/api/admin', require('./routes/admin'));
 
 // 404 Handler
 app.use((req, res) => {

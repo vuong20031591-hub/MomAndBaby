@@ -98,10 +98,12 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: HomeColors.black,
     marginBottom: 4,
+    lineHeight: FontSizes.subtitle * 1.3,
   },
   timestamp: {
     fontSize: FontSizes.body,
     color: HomeColors.neutralMain,
+    lineHeight: FontSizes.body * 1.4,
   },
   moreButton: {
     padding: Spacing.sm,

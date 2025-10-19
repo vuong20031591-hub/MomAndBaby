@@ -16,7 +16,7 @@ export const CreatePostColors = {
   textPlaceholder: '#576375',
   
   // Button
-  buttonGradient: ['#FF9799', '#FF5256'],
+  buttonGradient: ['#FF9799', '#FF5256'] as const,
   buttonText: '#FFFFFF',
   
   // Neutral

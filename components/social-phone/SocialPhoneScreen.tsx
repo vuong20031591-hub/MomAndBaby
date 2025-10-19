@@ -11,6 +11,8 @@ import {
     SocialPhoneColors,
     SocialPhoneText
 } from '@/constants/social-phone';
+import { authService } from '@/services';
+import { saveUserRole } from '@/utils/role-storage';
 import MaskedView from '@react-native-masked-view/masked-view';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -89,12 +91,20 @@ export class SocialPhoneScreen extends Component<SocialPhoneScreenProps, SocialP
     try {
       this.setState({ isLoading: true });
 
+      console.log('[SocialPhone] Sending OTP to:', phoneNumber);
+
+      // Save role to AsyncStorage
+      const userRole = role || 'pregnant';
+      await saveUserRole(userRole as 'pregnant' | 'family');
+      console.log('[SocialPhone] Saved role to AsyncStorage:', userRole);
+
       // Send OTP
       const result = await authService.sendOTP({
         phone: phoneNumber,
         purpose: 'register',
       });
 
+      console.log('[SocialPhone] OTP sent successfully:', result);
       this.setState({ isLoading: false });
 
       // Navigate to OTP screen with social login params
@@ -113,6 +123,7 @@ export class SocialPhoneScreen extends Component<SocialPhoneScreenProps, SocialP
         },
       });
     } catch (error: any) {
+      console.error('[SocialPhone] OTP send error:', error);
       this.setState({ isLoading: false });
       Alert.alert('Lỗi', error.message || 'Không thể gửi mã OTP');
     }

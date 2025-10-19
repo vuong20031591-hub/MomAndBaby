@@ -3,4 +3,5 @@
  */
 
 export { SignupScreen } from './SignupScreen';
+export { SignupScreenWrapper } from './SignupScreenWrapper';
 

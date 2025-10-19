@@ -6,28 +6,29 @@
 import { BackButton } from '@/components/common';
 import { CATEGORIES } from '@/constants/handbook';
 import {
-    HandbookSearchBorderRadius,
-    HandbookSearchColors,
-    HandbookSearchDimensions,
-    HandbookSearchFontSizes,
-    HandbookSearchSpacing,
-    HandbookSearchText,
-    scaleSize
+  HandbookSearchBorderRadius,
+  HandbookSearchColors,
+  HandbookSearchDimensions,
+  HandbookSearchFontSizes,
+  HandbookSearchSpacing,
+  HandbookSearchText,
+  scaleSize
 } from '@/constants/handbook-search';
-import { mockHandbookArticles } from '@/data/handbookArticles';
-import { HandbookSearchState } from '@/types/handbook-search';
+import handbookService, { HandbookArticle as APIArticle } from '@/services/handbook.service';
+import { getImageUrl } from '@/utils/image-url';
 import { router } from 'expo-router';
 import React, { Component } from 'react';
 import {
-    Animated,
-    Image,
-    ScrollView,
-    StatusBar,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View
+  ActivityIndicator,
+  Animated,
+  Image,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
@@ -72,7 +73,7 @@ const ArticleCard: React.FC<{
   onPress: () => void;
 }> = ({ title, description, thumbnail, onPress }) => (
   <TouchableOpacity style={styles.articleCard} onPress={onPress} activeOpacity={0.7}>
-    <Image source={{ uri: thumbnail }} style={styles.thumbnail} />
+    <Image source={{ uri: getImageUrl(thumbnail) || thumbnail }} style={styles.thumbnail} />
     <View style={styles.articleContent}>
       <Text style={styles.articleTitle} numberOfLines={2}>
         {title}
@@ -85,15 +86,31 @@ const ArticleCard: React.FC<{
 );
 
 /**
+ * State Interface
+ */
+interface SearchState {
+  searchQuery: string;
+  articles: APIArticle[];
+  loading: boolean;
+  error: string | null;
+  // Animation values
+  categoryOpacity: Animated.Value;
+  categoryTranslateY: Animated.Value;
+  articlesOpacity: Animated.Value;
+  articlesTranslateY: Animated.Value;
+}
+
+/**
  * HandbookSearchScreen Component
  */
-export class HandbookSearchScreen extends Component<{}, HandbookSearchState> {
+export class HandbookSearchScreen extends Component<{}, SearchState> {
   constructor(props: {}) {
     super(props);
     this.state = {
       searchQuery: '',
-      selectedCategories: [],
-      filteredArticles: mockHandbookArticles,
+      articles: [],
+      loading: false,
+      error: null,
       // Animation values
       categoryOpacity: new Animated.Value(0),
       categoryTranslateY: new Animated.Value(30),
@@ -102,7 +119,10 @@ export class HandbookSearchScreen extends Component<{}, HandbookSearchState> {
     };
   }
 
-  componentDidMount() {
+  async componentDidMount() {
+    // Load featured articles
+    await this.loadFeaturedArticles();
+
     // Trigger animations
     Animated.stagger(150, [
       // Category tags animation
@@ -134,34 +154,43 @@ export class HandbookSearchScreen extends Component<{}, HandbookSearchState> {
     ]).start();
   }
 
+  // Load featured articles (top by views)
+  loadFeaturedArticles = async () => {
+    try {
+      this.setState({ loading: true, error: null });
+      const response = await handbookService.getAllArticles({
+        page: 1,
+        limit: 10,
+      });
+      this.setState({ articles: response.articles, loading: false });
+    } catch (error: any) {
+      console.error('[HandbookSearch] Load featured error:', error);
+      this.setState({ error: error.message, loading: false });
+    }
+  };
+
   handleBack = () => {
     router.back();
   };
 
-  handleSearch = () => {
-    const { searchQuery, selectedCategories } = this.state;
-    console.log('[HandbookSearch] Searching:', searchQuery, selectedCategories);
+  handleSearch = async () => {
+    const { searchQuery } = this.state;
+    console.log('[HandbookSearch] Searching:', searchQuery);
 
-    // Filter articles
-    let filtered = mockHandbookArticles;
-
-    // Filter by search query
-    if (searchQuery.trim()) {
-      filtered = filtered.filter(
-        (article) =>
-          article.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          article.description.toLowerCase().includes(searchQuery.toLowerCase())
-      );
+    // If no search query, load featured articles
+    if (!searchQuery.trim()) {
+      await this.loadFeaturedArticles();
+      return;
     }
 
-    // Filter by categories
-    if (selectedCategories.length > 0) {
-      filtered = filtered.filter((article) =>
-        selectedCategories.includes(article.category)
-      );
+    try {
+      this.setState({ loading: true, error: null });
+      const response = await handbookService.searchArticles(searchQuery);
+      this.setState({ articles: response.articles, loading: false });
+    } catch (error: any) {
+      console.error('[HandbookSearch] Search error:', error);
+      this.setState({ error: error.message, loading: false });
     }
-
-    this.setState({ filteredArticles: filtered });
   };
 
   handleCategoryPress = (categoryId: string) => {
@@ -176,8 +205,9 @@ export class HandbookSearchScreen extends Component<{}, HandbookSearchState> {
   render() {
     const {
       searchQuery,
-      selectedCategories,
-      filteredArticles,
+      articles,
+      loading,
+      error,
       categoryOpacity,
       categoryTranslateY,
       articlesOpacity,
@@ -250,21 +280,38 @@ export class HandbookSearchScreen extends Component<{}, HandbookSearchState> {
             {/* Section Title */}
             <Text style={styles.sectionTitle}>{HandbookSearchText.sectionTitle}</Text>
 
+            {/* Loading State */}
+            {loading && (
+              <View style={styles.loadingContainer}>
+                <ActivityIndicator size="large" color={HandbookSearchColors.primary} />
+                <Text style={styles.loadingText}>Đang tìm kiếm...</Text>
+              </View>
+            )}
+
+            {/* Error State */}
+            {error && (
+              <View style={styles.errorContainer}>
+                <Text style={styles.errorText}>{error}</Text>
+              </View>
+            )}
+
             {/* Articles List */}
-            <View style={styles.articlesList}>
-              {filteredArticles.map((article) => (
-                <ArticleCard
-                  key={article.id}
-                  title={article.title}
-                  description={article.description}
-                  thumbnail={article.thumbnail}
-                  onPress={() => this.handleArticlePress(article.id)}
-                />
-              ))}
-            </View>
+            {!loading && !error && (
+              <View style={styles.articlesList}>
+                {articles.map((article) => (
+                  <ArticleCard
+                    key={article._id}
+                    title={article.title}
+                    description={article.description}
+                    thumbnail={article.thumbnail}
+                    onPress={() => this.handleArticlePress(article.articleId)}
+                  />
+                ))}
+              </View>
+            )}
 
             {/* Empty State */}
-            {filteredArticles.length === 0 && (
+            {!loading && !error && articles.length === 0 && (
               <View style={styles.emptyState}>
                 <Text style={styles.emptyText}>Không tìm thấy bài viết nào</Text>
               </View>
@@ -296,17 +343,16 @@ const styles = StyleSheet.create({
     gap: scaleSize(8),
     backgroundColor: HandbookSearchColors.neutralN01,
     borderRadius: scaleSize(HandbookSearchBorderRadius.searchBar),
-    paddingVertical: scaleSize(8),
-    paddingHorizontal: scaleSize(8),
+    paddingVertical: scaleSize(6),
+    paddingHorizontal: scaleSize(12),
   },
   searchInput: {
     flex: 1,
     fontFamily: 'Inter',
     fontWeight: '400',
-    fontSize: scaleSize(HandbookSearchFontSizes.searchPlaceholder),
-    lineHeight: scaleSize(HandbookSearchFontSizes.searchPlaceholder * 1.5),
+    fontSize: scaleSize(14),
     color: HandbookSearchColors.textPrimary,
-    paddingRight: scaleSize(16),
+    paddingVertical: 0,
   },
   searchButton: {
     paddingLeft: scaleSize(8),
@@ -404,6 +450,32 @@ const styles = StyleSheet.create({
     fontWeight: '400',
     fontSize: scaleSize(16),
     color: HandbookSearchColors.textSecondary,
+  },
+  loadingContainer: {
+    paddingHorizontal: scaleSize(HandbookSearchSpacing.articlePaddingHorizontal),
+    paddingVertical: scaleSize(32),
+    alignItems: 'center',
+    gap: scaleSize(16),
+  },
+  loadingText: {
+    fontFamily: 'Inter',
+    fontWeight: '400',
+    fontSize: scaleSize(14),
+    lineHeight: scaleSize(20),
+    color: HandbookSearchColors.textSecondary,
+  },
+  errorContainer: {
+    paddingHorizontal: scaleSize(HandbookSearchSpacing.articlePaddingHorizontal),
+    paddingVertical: scaleSize(32),
+    alignItems: 'center',
+  },
+  errorText: {
+    fontFamily: 'Inter',
+    fontWeight: '400',
+    fontSize: scaleSize(14),
+    lineHeight: scaleSize(20),
+    color: HandbookSearchColors.primary,
+    textAlign: 'center',
   },
 });
 

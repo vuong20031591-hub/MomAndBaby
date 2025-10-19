@@ -49,7 +49,11 @@ const registerSchema = Joi.object({
 
 const loginSchema = Joi.object({
   phone: schemas.phone,
-  password: schemas.password,
+  password: Joi.string().min(6).required().messages({
+    'string.min': 'Mật khẩu phải có ít nhất 6 ký tự',
+    'any.required': 'Mật khẩu là bắt buộc',
+  }), // Don't validate format on login, only check if correct
+  expectedRole: schemas.role.optional(), // Role validation (optional)
   // Device info (optional)
   platform: Joi.string().valid('ios', 'android', 'web').optional(),
   deviceId: Joi.string().optional(),
@@ -71,6 +75,7 @@ const socialLoginSchema = Joi.object({
   name: Joi.string().required(),
   email: Joi.string().email().optional(),
   avatar: Joi.string().uri().optional(),
+  role: schemas.role.optional(), // Add role field
   // Device info (optional)
   platform: Joi.string().valid('ios', 'android', 'web').optional(),
   deviceId: Joi.string().optional(),
@@ -152,6 +157,67 @@ router.post(
   authLimiter,
   validateBody(completeSocialLoginSchema),
   authController.completeSocialLogin
+);
+
+// Get current user info
+router.get(
+  '/me',
+  authenticate,
+  authController.getMe
+);
+
+// Update profile
+const updateProfileSchema = Joi.object({
+  name: Joi.string().min(2).max(50).optional(),
+  email: Joi.string().email().optional().allow(null, ''),
+  bio: Joi.string().max(200).optional().allow(''),
+  avatar: Joi.string().uri().optional().allow(null, ''),
+  dueDate: Joi.date().optional().allow(null),
+});
+
+router.put(
+  '/profile',
+  authenticate,
+  validateBody(updateProfileSchema),
+  authController.updateProfile
+);
+
+// Upload avatar
+const uploadAvatar = require('../middlewares/uploadAvatar');
+router.post(
+  '/upload-avatar',
+  authenticate,
+  uploadAvatar,
+  authController.uploadAvatar
+);
+
+// Change password
+const changePasswordSchema = Joi.object({
+  oldPassword: Joi.string().min(6).required().messages({
+    'string.min': 'Mật khẩu phải có ít nhất 6 ký tự',
+    'any.required': 'Vui lòng nhập mật khẩu hiện tại',
+  }),
+  newPassword: schemas.password,
+});
+
+router.put(
+  '/change-password',
+  authenticate,
+  validateBody(changePasswordSchema),
+  authController.changePassword
+);
+
+const deleteAccountSchema = Joi.object({
+  password: Joi.string().min(6).optional().messages({
+    'string.min': 'Mật khẩu phải có ít nhất 6 ký tự',
+  }), // Optional for social login users, no strict format check
+});
+
+router.delete(
+  '/account',
+  authenticate,
+  validateBody(deleteAccountSchema),
+  authController.deleteAccount
 );
 
 module.exports = router;

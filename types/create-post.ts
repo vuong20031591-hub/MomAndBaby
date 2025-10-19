@@ -2,14 +2,24 @@
  * Create Post Types
  */
 
-export interface CreatePostState {
-  content: string;
-  images: string[];
-  isLoading: boolean;
+export interface ImageAsset {
+  uri: string;
+  fileName?: string;
+  type?: string;
+  fileSize?: number;
+  width?: number;
+  height?: number;
 }
 
-export interface CreatePostProps {
-  userName?: string;
-  userAvatar?: string;
+export interface CreatePostState {
+  content: string;
+  images: ImageAsset[];
+  isLoading: boolean;
+  error: string | null;
+  isUploading: boolean;
+  userName: string;
+  userAvatar: string | null;
 }
+
+export interface CreatePostProps {}
 

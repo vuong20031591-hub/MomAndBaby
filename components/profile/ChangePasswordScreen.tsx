@@ -26,6 +26,7 @@ interface ChangePasswordState {
   showCurrentPassword: boolean;
   showNewPassword: boolean;
   showConfirmPassword: boolean;
+  isChanging: boolean;
 }
 
 /**
@@ -68,15 +69,19 @@ export class ChangePasswordScreen extends Component<{}, ChangePasswordState> {
     showCurrentPassword: false,
     showNewPassword: false,
     showConfirmPassword: false,
+    isChanging: false,
   };
 
   handleBack = () => {
     router.back();
   };
 
-  handleChangePassword = () => {
-    const { currentPassword, newPassword, confirmPassword } = this.state;
+  handleChangePassword = async () => {
+    const { currentPassword, newPassword, confirmPassword, isChanging } = this.state;
 
+    if (isChanging) return;
+
+    // Validate inputs
     if (!currentPassword || !newPassword || !confirmPassword) {
       Alert.alert('Lỗi', 'Vui lòng điền đầy đủ thông tin');
       return;
@@ -92,12 +97,41 @@ export class ChangePasswordScreen extends Component<{}, ChangePasswordState> {
       return;
     }
 
-    Alert.alert('Thành công', 'Mật khẩu đã được thay đổi', [
-      {
-        text: 'OK',
-        onPress: () => router.back(),
-      },
-    ]);
+    // Check password strength (same as register validation)
+    const passwordRegex = /^(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*(),.?":{}|<>])[A-Za-z\d!@#$%^&*(),.?":{}|<>]*$/;
+    if (!passwordRegex.test(newPassword)) {
+      Alert.alert(
+        'Mật khẩu yếu',
+        'Mật khẩu phải có ít nhất:\n• 1 chữ in hoa\n• 1 chữ số\n• 1 ký tự đặc biệt (!@#$%^&*...)'
+      );
+      return;
+    }
+
+    // Count special characters
+    const specialChars = newPassword.match(/[!@#$%^&*(),.?":{}|<>]/g);
+    if (!specialChars || specialChars.length !== 1) {
+      Alert.alert('Mật khẩu yếu', 'Mật khẩu phải có đúng 1 ký tự đặc biệt');
+      return;
+    }
+
+    this.setState({ isChanging: true });
+
+    try {
+      const authService = require('@/services/auth.service').default;
+      await authService.changePassword(currentPassword, newPassword);
+
+      Alert.alert('Thành công', 'Mật khẩu đã được thay đổi', [
+        {
+          text: 'OK',
+          onPress: () => router.back(),
+        },
+      ]);
+    } catch (error: any) {
+      console.error('[ChangePassword] Error:', error);
+      Alert.alert('Lỗi', error.message || 'Không thể đổi mật khẩu');
+    } finally {
+      this.setState({ isChanging: false });
+    }
   };
 
   render() {
@@ -108,6 +142,7 @@ export class ChangePasswordScreen extends Component<{}, ChangePasswordState> {
       showCurrentPassword,
       showNewPassword,
       showConfirmPassword,
+      isChanging,
     } = this.state;
 
     return (
@@ -176,15 +211,27 @@ export class ChangePasswordScreen extends Component<{}, ChangePasswordState> {
             <TouchableOpacity
               style={styles.changeButtonContainer}
               onPress={this.handleChangePassword}
-              activeOpacity={0.7}>
+              activeOpacity={0.7}
+              disabled={isChanging}>
               <LinearGradient
                 colors={['rgba(255, 151, 153, 1)', 'rgba(255, 82, 86, 1)']}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 0 }}
                 style={styles.changeButton}>
-                <Text style={styles.changeButtonText}>Đổi mật khẩu</Text>
+                <Text style={styles.changeButtonText}>
+                  {isChanging ? 'Đang xử lý...' : 'Đổi mật khẩu'}
+                </Text>
               </LinearGradient>
             </TouchableOpacity>
+
+            {/* Password Requirements */}
+            <View style={styles.requirementsContainer}>
+              <Text style={styles.requirementsTitle}>Yêu cầu mật khẩu:</Text>
+              <Text style={styles.requirementText}>• Ít nhất 8 ký tự</Text>
+              <Text style={styles.requirementText}>• Có ít nhất 1 chữ in hoa (A-Z)</Text>
+              <Text style={styles.requirementText}>• Có ít nhất 1 chữ số (0-9)</Text>
+              <Text style={styles.requirementText}>• Có đúng 1 ký tự đặc biệt (!@#$%^&*...)</Text>
+            </View>
           </View>
         </ScrollView>
       </View>
@@ -296,6 +343,22 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#FFFFFF',
     lineHeight: scaleSize(20),
+  },
+  requirementsContainer: {
+    gap: scaleSize(8),
+    paddingTop: scaleSize(8),
+  },
+  requirementsTitle: {
+    fontSize: scaleSize(14),
+    fontWeight: '700',
+    color: ProfileColors.textPrimary,
+    lineHeight: scaleSize(20),
+  },
+  requirementText: {
+    fontSize: scaleSize(13),
+    fontWeight: '400',
+    color: ProfileColors.textSecondary,
+    lineHeight: scaleSize(18),
   },
 });
 

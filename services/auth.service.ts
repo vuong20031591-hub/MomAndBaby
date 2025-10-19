@@ -3,7 +3,7 @@
  * Authentication API endpoints
  */
 
-import apiClient, { APIResponse, clearTokens, handleAPIError, saveTokens } from './api';
+import apiClient, { APIResponse, clearTokens, getAccessToken, handleAPIError, saveTokens } from './api';
 
 /**
  * Send OTP Request
@@ -77,6 +77,7 @@ export interface RegisterResponse {
 export interface LoginRequest {
   phone: string;
   password: string;
+  expectedRole?: 'pregnant' | 'family';
 }
 
 /**
@@ -207,19 +208,77 @@ class AuthService {
   async getCurrentUser(): Promise<any> {
     try {
       const response = await apiClient.get<APIResponse>('/auth/me');
-      return response.data.data;
+      return response.data.data.user;
     } catch (error) {
       throw new Error(handleAPIError(error));
     }
   }
 
   /**
+   * Upload avatar image
+   */
+  async uploadAvatar(imageUri: string): Promise<string> {
+    try {
+      // Get access token from AsyncStorage
+      const token = await getAccessToken();
+
+      if (!token) {
+        throw new Error('Chưa đăng nhập. Vui lòng đăng nhập lại.');
+      }
+
+      const uploadUrl = `${apiClient.defaults.baseURL}/auth/upload-avatar`;
+      console.log('[AuthService] Upload URL:', uploadUrl);
+      console.log('[AuthService] Image URI:', imageUri);
+      console.log('[AuthService] Has token:', !!token);
+
+      const formData = new FormData();
+      formData.append('avatar', {
+        uri: imageUri,
+        type: 'image/jpeg',
+        name: 'avatar.jpg',
+      } as any);
+
+      console.log('[AuthService] Sending request...');
+      const response = await fetch(uploadUrl, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          // Don't set Content-Type - let browser set it with boundary
+        },
+        body: formData,
+      });
+
+      console.log('[AuthService] Response status:', response.status);
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error('[AuthService] Error response:', errorText);
+        let errorMessage = 'Upload avatar thất bại';
+        try {
+          const errorJson = JSON.parse(errorText);
+          errorMessage = errorJson.message || errorMessage;
+        } catch (e) {
+          errorMessage = errorText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      const data = await response.json();
+      console.log('[AuthService] Upload successful:', data.data.avatarUrl);
+      return data.data.avatarUrl;
+    } catch (error: any) {
+      console.error('[AuthService] Upload error:', error);
+      throw new Error(error.message || 'Upload avatar thất bại');
+    }
+  }
+
+  /**
    * Update profile
    */
-  async updateProfile(data: any): Promise<any> {
+  async updateProfile(data: { name?: string; email?: string; bio?: string; avatar?: string; dueDate?: string | null }): Promise<any> {
     try {
       const response = await apiClient.put<APIResponse>('/auth/profile', data);
-      return response.data.data;
+      return response.data.data.user;
     } catch (error) {
       throw new Error(handleAPIError(error));
     }
@@ -248,6 +307,21 @@ class AuthService {
         sessionId,
         newPassword,
       });
+    } catch (error) {
+      throw new Error(handleAPIError(error));
+    }
+  }
+
+  /**
+   * Delete account
+   */
+  async deleteAccount(password?: string): Promise<void> {
+    try {
+      await apiClient.delete('/auth/account', {
+        data: { password },
+      });
+      // Clear tokens after successful deletion
+      await clearTokens();
     } catch (error) {
       throw new Error(handleAPIError(error));
     }

@@ -5,24 +5,27 @@
 
 import { BackButton } from '@/components/common';
 import {
-  BorderRadius,
-  FamilyPhoneColors,
-  FontSizes,
-  scaleSize,
-  Spacing,
+    BorderRadius,
+    FamilyPhoneColors,
+    FontSizes,
+    scaleSize,
+    Spacing,
 } from '@/constants/family-phone';
-import { findMotherAccount } from '@/data/mockAccounts';
+import { familyService } from '@/services';
+import { saveUserRole } from '@/utils/role-storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import React, { Component } from 'react';
 import {
-  ScrollView,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Alert,
+    ScrollView,
+    StatusBar,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View
 } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { GradientText } from '../otp/GradientText';
@@ -30,6 +33,7 @@ import { GradientText } from '../otp/GradientText';
 interface FamilyPhoneState {
   phoneNumber: string;
   error: string;
+  isSearching: boolean;
 }
 
 export class FamilyPhoneScreen extends Component<{}, FamilyPhoneState> {
@@ -38,6 +42,7 @@ export class FamilyPhoneScreen extends Component<{}, FamilyPhoneState> {
     this.state = {
       phoneNumber: '',
       error: '',
+      isSearching: false,
     };
   }
 
@@ -60,23 +65,61 @@ export class FamilyPhoneScreen extends Component<{}, FamilyPhoneState> {
     return true;
   };
 
-  handleSubmit = () => {
-    if (this.validatePhoneNumber()) {
-      const phoneNumber = this.state.phoneNumber;
-      console.log('Finding mother account:', phoneNumber);
+  handleSubmit = async () => {
+    if (!this.validatePhoneNumber()) {
+      return;
+    }
 
-      // Check if mother account exists in mockdata
-      const motherAccount = findMotherAccount(phoneNumber);
+    const phoneNumber = this.state.phoneNumber;
+    console.log('[FamilyPhone] Searching for mother account:', phoneNumber);
 
-      if (motherAccount) {
-        // Account found - navigate to find mother account screen
-        router.push({
-          pathname: '/find-mother-account',
-          params: { phoneNumber: phoneNumber },
-        });
-      } else {
-        // Account not found
+    this.setState({ isSearching: true, error: '' });
+
+    try {
+      // Save role to AsyncStorage
+      await saveUserRole('family');
+      console.log('[FamilyPhone] Saved role to AsyncStorage: family');
+
+      // Call API to search for mother
+      const mother = await familyService.searchMother(phoneNumber);
+      console.log('[FamilyPhone] Mother found:', mother);
+
+      this.setState({ isSearching: false });
+
+      // Account found - navigate to find mother account screen
+      router.push({
+        pathname: '/find-mother-account',
+        params: {
+          phoneNumber: phoneNumber,
+          motherId: mother.id,
+          motherName: mother.name,
+          motherAvatar: mother.avatar || '',
+        },
+      });
+    } catch (error: any) {
+      this.setState({ isSearching: false });
+
+      // Debug: Log error details
+      console.log('[FamilyPhone] Error object:', error);
+      console.log('[FamilyPhone] Error message:', error.message);
+      console.log('[FamilyPhone] Error string:', String(error));
+
+      // Check if error is "Mother not found" (case insensitive)
+      const errorMessage = String(error.message || error).toLowerCase();
+      if (errorMessage.includes('không tìm thấy') || 
+          errorMessage.includes('not found') || 
+          errorMessage.includes('404')) {
+        // Account not found - navigate to not found screen
+        console.log('[FamilyPhone] Mother not found, navigating to not-found-account');
         router.push('/not-found-account');
+      } else {
+        // Other errors - show alert
+        console.error('[FamilyPhone] Error searching mother:', error);
+        Alert.alert(
+          'Lỗi',
+          error.message || 'Không thể tìm kiếm tài khoản. Vui lòng thử lại.',
+          [{ text: 'OK' }]
+        );
       }
     }
   };
@@ -86,7 +129,7 @@ export class FamilyPhoneScreen extends Component<{}, FamilyPhoneState> {
   };
 
   render() {
-    const { phoneNumber, error } = this.state;
+    const { phoneNumber, error, isSearching } = this.state;
     const isValid = phoneNumber.length >= 10;
 
     return (
@@ -146,15 +189,19 @@ export class FamilyPhoneScreen extends Component<{}, FamilyPhoneState> {
             <Animated.View entering={FadeInDown.delay(600).duration(600)} style={styles.buttonSection}>
               <TouchableOpacity
                 onPress={this.handleSubmit}
-                disabled={!isValid}
-                style={[styles.submitButton, !isValid && styles.submitButtonDisabled]}
+                disabled={!isValid || isSearching}
+                style={[styles.submitButton, (!isValid || isSearching) && styles.submitButtonDisabled]}
                 activeOpacity={0.8}>
                 <LinearGradient
-                  colors={isValid ? FamilyPhoneColors.gradient : ['#CCCCCC', '#CCCCCC']}
+                  colors={isValid && !isSearching ? FamilyPhoneColors.gradient : ['#CCCCCC', '#CCCCCC']}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 0 }}
                   style={styles.submitGradient}>
-                  <Text style={styles.submitButtonText}>Gửi yêu cầu</Text>
+                  {isSearching ? (
+                    <ActivityIndicator color={FamilyPhoneColors.white} />
+                  ) : (
+                    <Text style={styles.submitButtonText}>Gửi yêu cầu</Text>
+                  )}
                 </LinearGradient>
               </TouchableOpacity>
             </Animated.View>
@@ -202,6 +249,7 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.lg,
+    paddingBottom: Spacing.xl,
     gap: Spacing.xl,
   },
   titleSection: {

@@ -8,6 +8,7 @@ export interface Category {
   title: string;
   image: any;
   description?: string;
+  articlesCount?: number;
 }
 
 export interface HandbookScreenProps {

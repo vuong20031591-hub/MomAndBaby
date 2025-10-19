@@ -1,16 +1,17 @@
 import {
-  BorderRadius,
-  FamilyConfirmationColors,
-  FamilyConfirmationText,
-  FontSizes,
-  scaleSize,
-  Spacing,
+    BorderRadius,
+    FamilyConfirmationColors,
+    FamilyConfirmationText,
+    FontSizes,
+    scaleSize,
+    Spacing,
 } from '@/constants/family-confirmation';
 import MaskedView from '@react-native-masked-view/masked-view';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import React, { Component } from 'react';
-import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { TickCircleIcon } from './TickCircleIcon';
 
 interface FamilyConfirmationScreenProps {}
 
@@ -97,11 +98,7 @@ export class FamilyConfirmationScreen extends Component<
         {/* Content */}
         <View style={styles.content}>
           {/* Success Icon */}
-          <Image
-            source={require('@/assets/images/family-confirmation/tick-circle.png')}
-            style={styles.successIcon}
-            resizeMode="contain"
-          />
+          <TickCircleIcon size={120} />
 
           {/* Text Content */}
           <View style={styles.textContent}>

@@ -14,9 +14,10 @@ const postSchema = new mongoose.Schema(
     },
     content: {
       type: String,
-      required: [true, 'Content is required'],
+      required: false,
       trim: true,
       maxlength: [5000, 'Content cannot exceed 5000 characters'],
+      default: '',
     },
     images: {
       type: [String],
@@ -157,8 +158,14 @@ postSchema.methods.calculateEngagementRate = function () {
   return ((totalEngagement / this.engagement.viewsCount) * 100).toFixed(2);
 };
 
-// Pre-save hook to update engagement rate
+// Pre-save hook to validate content or images
 postSchema.pre('save', function (next) {
+  // Must have at least content or images
+  if (!this.content && (!this.images || this.images.length === 0)) {
+    return next(new Error('Post must have either content or at least one image'));
+  }
+  
+  // Update engagement rate if modified
   if (this.isModified('engagement')) {
     this.engagement.engagementRate = this.calculateEngagementRate();
   }

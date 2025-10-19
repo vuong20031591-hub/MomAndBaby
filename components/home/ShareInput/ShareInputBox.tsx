@@ -4,8 +4,10 @@
  */
 
 import React from 'react';
-import { View, Text, StyleSheet, Image, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { Image } from 'expo-image';
 import { HomeColors, scaleSize, FontSizes, BorderRadius, Spacing } from '@/constants/home';
+import { getImageUrl } from '@/utils/image-url';
 
 interface ShareInputBoxProps {
   avatarUrl?: string;
@@ -16,17 +18,21 @@ export const ShareInputBox: React.FC<ShareInputBoxProps> = ({
   avatarUrl,
   onPress,
 }) => {
+  // Determine avatar source - convert localhost to network URL
+  const processedAvatarUrl = getImageUrl(avatarUrl);
+  const avatarSource = processedAvatarUrl
+    ? { uri: processedAvatarUrl }
+    : require('@/assets/images/avatar-default/avatar-default.png');
+
+  console.log('[ShareInputBox] Avatar:', { avatarUrl, processedUrl: processedAvatarUrl, hasUrl: !!processedAvatarUrl });
+
   return (
     <TouchableOpacity style={styles.container} onPress={onPress} activeOpacity={0.7}>
       {/* Avatar */}
       <Image
-        source={
-          avatarUrl
-            ? { uri: avatarUrl }
-            : require('@/assets/images/home/avatar-1.png')
-        }
+        source={avatarSource}
         style={styles.avatar}
-        resizeMode="cover"
+        contentFit="cover"
       />
 
       {/* Input Box */}
@@ -54,7 +60,7 @@ const styles = StyleSheet.create({
   inputBox: {
     flex: 1,
     backgroundColor: HomeColors.neutralN01,
-    borderRadius: BorderRadius.small,
+    borderRadius: BorderRadius.sm,
     padding: scaleSize(10),
     paddingHorizontal: scaleSize(16),
   },

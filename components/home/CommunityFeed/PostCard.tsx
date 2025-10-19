@@ -3,12 +3,12 @@
  * Card hiển thị một bài viết trong community feed
  */
 
-import React, { useState } from 'react';
+import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { PostHeader } from './PostHeader';
 import { PostContent } from './PostContent';
 import { PostActions } from './PostActions';
-import { CommentSection } from './CommentSection';
+import { InlineCommentSection } from './InlineCommentSection';
 import { HomeColors, CommunityFeed, Shadows } from '@/constants/home';
 import type { CommunityPost } from '@/types/home';
 
@@ -27,13 +27,6 @@ export const PostCard: React.FC<PostCardProps> = ({
   onShare,
   onMore,
 }) => {
-  const [showComments, setShowComments] = useState(false);
-
-  const handleCommentPress = () => {
-    setShowComments(!showComments);
-    onComment(post.id);
-  };
-
   return (
     <View style={styles.container}>
       <PostHeader
@@ -42,19 +35,19 @@ export const PostCard: React.FC<PostCardProps> = ({
         onMorePress={() => onMore(post.id)}
       />
 
-      <PostContent content={post.content} image={post.image} />
+      <PostContent content={post.content} image={post.image} images={post.images} />
 
       <PostActions
         likes={post.likes}
         comments={post.comments}
         isLiked={post.isLiked}
         onLikePress={() => onLike(post.id)}
-        onCommentPress={handleCommentPress}
+        onCommentPress={() => onComment(post.id)}
         onSharePress={() => onShare(post.id)}
       />
 
-      {showComments && post.commentsList && (
-        <CommentSection comments={post.commentsList} />
+      {post.showComments && (
+        <InlineCommentSection postId={post.id} />
       )}
     </View>
   );

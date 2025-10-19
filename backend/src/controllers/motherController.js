@@ -117,8 +117,13 @@ exports.getPregnancyStats = asyncHandler(async (req, res) => {
   // Calculate current stats
   const stats = user.calculatePregnancyStats();
 
+  // If pregnancy info not set, return null data with success status
   if (!stats) {
-    throw new APIError('Pregnancy info not set', 400);
+    return res.status(200).json({
+      success: true,
+      message: 'Pregnancy info not set yet',
+      data: null,
+    });
   }
 
   // Update stats in database

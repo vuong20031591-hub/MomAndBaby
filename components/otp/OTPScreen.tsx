@@ -14,6 +14,8 @@ import {
 import { authService } from '@/services';
 import socialAuthService from '@/services/social-auth.service';
 import type { OTPState } from '@/types/otp';
+import { saveUserRole } from '@/utils/role-storage';
+import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import React, { Component } from 'react';
@@ -182,7 +184,7 @@ export class OTPScreen extends Component<OTPScreenProps, OTPScreenState> {
 
       if (isSocialLogin) {
         // Complete social login with phone verification
-        const { provider, socialId, phoneNumber } = this.props;
+        const { provider, socialId, phoneNumber, role } = this.props;
 
         if (!provider || !socialId || !phoneNumber) {
           throw new Error('Thiếu thông tin đăng nhập');
@@ -199,25 +201,61 @@ export class OTPScreen extends Component<OTPScreenProps, OTPScreenState> {
         console.log('[OTP] Social login completed');
         this.setState({ isVerifying: false });
 
-        // Navigate to home
-        router.replace('/(tabs)' as any);
-      } else {
-        // Normal OTP verification
-        await authService.verifyOTP({
-          sessionId: this.state.currentSessionId,
-          otp: otpCode,
-        });
-
-        console.log('[OTP] Verify success');
-        this.setState({ isVerifying: false });
-
         // Navigate based on role
-        const role = this.props.role || 'pregnant';
-        if (role === 'family') {
+        const userRole = role || 'pregnant';
+
+        // Save role to AsyncStorage
+        await saveUserRole(userRole as 'pregnant' | 'family');
+        console.log('[OTP] Saved role to AsyncStorage:', userRole);
+
+        if (userRole === 'family') {
           // Vai trò Gia đình → Nhập số điện thoại mẹ bầu
+          console.log('[OTP] Family role, navigating to family-phone');
           router.push('/family-phone');
         } else {
           // Vai trò Mẹ bầu (pregnant) → Nhập thông tin thai kỳ
+          console.log('[OTP] Pregnant role, navigating to pregnancy-info');
+          router.push('/pregnancy-info');
+        }
+      } else {
+        // Normal registration flow
+        const { phoneNumber, fullName, password, sessionId, role } = this.props;
+        const userRole = role || 'pregnant';
+
+        console.log('[OTP] Registering user with role:', userRole);
+
+        // Save role to AsyncStorage
+        await saveUserRole(userRole as 'pregnant' | 'family');
+        console.log('[OTP] Saved role to AsyncStorage:', userRole);
+
+        if (userRole === 'family') {
+          // Vai trò Gia đình → Register ngay
+          await authService.register({
+            phone: phoneNumber,
+            fullName: fullName,
+            password: password,
+            role: userRole,
+            sessionId: sessionId,
+            otp: otpCode,
+          });
+
+          console.log('[OTP] Family registration successful');
+          this.setState({ isVerifying: false });
+
+          // Navigate to family phone screen
+          console.log('[OTP] Navigating to family-phone');
+          router.replace('/family-phone');
+        } else {
+          // Vai trò Mẹ bầu → Verify OTP only, register later with pregnancy info
+          await authService.verifyOTP({
+            sessionId: this.state.currentSessionId,
+            otp: otpCode,
+          });
+
+          console.log('[OTP] OTP verified, navigating to pregnancy-info');
+          this.setState({ isVerifying: false });
+
+          // Navigate to pregnancy info screen
           router.push({
             pathname: '/pregnancy-info',
             params: {
@@ -225,6 +263,7 @@ export class OTPScreen extends Component<OTPScreenProps, OTPScreenState> {
               fullName: this.props.fullName,
               password: this.props.password,
               sessionId: this.props.sessionId,
+              role: this.props.role || 'pregnant', // Pass role to next screen
             },
           });
         }
@@ -342,12 +381,19 @@ export class OTPScreen extends Component<OTPScreenProps, OTPScreenState> {
                   {isVerifying ? (
                     <ActivityIndicator color={OTPColors.white} />
                   ) : (
-                    <Text style={[
-                      styles.verifyButtonText,
-                      !isComplete && styles.verifyButtonTextDisabled,
-                    ]}>
-                      Xác thực
-                    </Text>
+                    <View style={styles.verifyButtonContent}>
+                      <Ionicons
+                        name="checkmark-circle"
+                        size={scaleSize(24)}
+                        color={OTPColors.white}
+                      />
+                      <Text style={[
+                        styles.verifyButtonText,
+                        !isComplete && styles.verifyButtonTextDisabled,
+                      ]}>
+                        Xác thực
+                      </Text>
+                    </View>
                   )}
                 </LinearGradient>
               </TouchableOpacity>
@@ -476,6 +522,12 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.sm,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  verifyButtonContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: scaleSize(8),
   },
   verifyButtonText: {
     fontSize: FontSizes.lg,

@@ -2,6 +2,7 @@
   "expo": {
     "name": "Aubook",
     "slug": "Aubook",
+    "owner": "momandbaby",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -9,9 +10,56 @@
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.thientran.aubook",
+      "buildNumber": "1.0.0",
+      "usesAppleSignIn": true,
+      "infoPlist": {
+        "ITSAppUserNonExemptEncryption": false,
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": false,
+          "NSExceptionDomains": {
+            "172.31.98.232": {
+              "NSIncludesSubdomains": true,
+              "NSTemporaryExceptionAllowsInsecureHTTPLoads": true,
+              "NSTemporaryExceptionMinimumTLSVersion": "TLSv1.2"
+            },
+            "localhost": {
+              "NSIncludesSubdomains": true,
+              "NSTemporaryExceptionAllowsInsecureHTTPLoads": true
+            },
+            "192.168.1.158": {
+              "NSIncludesSubdomains": true,
+              "NSTemporaryExceptionAllowsInsecureHTTPLoads": true,
+              "NSTemporaryExceptionMinimumTLSVersion": "TLSv1.2"
+            },
+            "192.168.1.100": {
+              "NSIncludesSubdomains": true,
+              "NSTemporaryExceptionAllowsInsecureHTTPLoads": true,
+              "NSTemporaryExceptionMinimumTLSVersion": "TLSv1.2"
+            },
+            "192.168.0.100": {
+              "NSIncludesSubdomains": true,
+              "NSTemporaryExceptionAllowsInsecureHTTPLoads": true,
+              "NSTemporaryExceptionMinimumTLSVersion": "TLSv1.2"
+            },
+            "10.0.0.100": {
+              "NSIncludesSubdomains": true,
+              "NSTemporaryExceptionAllowsInsecureHTTPLoads": true,
+              "NSTemporaryExceptionMinimumTLSVersion": "TLSv1.2"
+            },
+            "192.168.1.25": {
+              "NSIncludesSubdomains": true,
+              "NSTemporaryExceptionAllowsInsecureHTTPLoads": true,
+              "NSTemporaryExceptionMinimumTLSVersion": "TLSv1.2"
+            }
+          }
+        }
+      }
     },
     "android": {
+      "package": "com.aubook.momandbaby",
+      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -38,11 +86,26 @@
             "backgroundColor": "#000000"
           }
         }
-      ]
+      ],
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "developmentClient": {
+      "silentLaunch": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "3df81bc2-c148-4f8e-91bb-ad29e644719c"
+      },
+      "googleAuth": {
+        "iosClientId": "534684063963-8djm67lalq7dbihchi3gubcsksqd85ro.apps.googleusercontent.com",
+        "androidClientId": "534684063963-20ld1pohcurvpu7d1f96m0drop22cc67.apps.googleusercontent.com",
+        "webClientId": "534684063963-fpd6mh58q978bv85iot0bhp3gm3kgu3n.apps.googleusercontent.com"
+      }
     }
   }
 }

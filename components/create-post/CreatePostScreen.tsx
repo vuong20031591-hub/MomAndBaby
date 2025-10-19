@@ -13,11 +13,16 @@ import {
     CreatePostText,
     scaleSize
 } from '@/constants/create-post';
+import AuthService from '@/services/auth.service';
+import PostService from '@/services/post.service';
 import { CreatePostProps, CreatePostState } from '@/types/create-post';
+import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import React, { Component } from 'react';
 import {
+    ActivityIndicator,
+    Alert,
     Image,
     KeyboardAvoidingView,
     Platform,
@@ -76,39 +81,299 @@ const EmojiIcon: React.FC<{ size: number }> = ({ size }) => (
  * CreatePostScreen Component
  */
 export class CreatePostScreen extends Component<CreatePostProps, CreatePostState> {
+  private textInputRef = React.createRef<TextInput>();
+
   constructor(props: CreatePostProps) {
     super(props);
     this.state = {
       content: '',
       images: [],
       isLoading: false,
+      error: null,
+      isUploading: false,
+      userName: '',
+      userAvatar: null,
     };
   }
 
+  async componentDidMount() {
+    // Request permissions
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Cần quyền truy cập', 'Vui lòng cấp quyền truy cập thư viện ảnh để tải ảnh lên.');
+    }
+
+    // Load user info
+    await this.loadUserInfo();
+  }
+
+  loadUserInfo = async () => {
+    try {
+      const userInfo = await AuthService.getCurrentUser();
+      this.setState({
+        userName: userInfo.name || 'Người dùng',
+        userAvatar: userInfo.avatar || null,
+      });
+    } catch (error: any) {
+      console.error('[CreatePost] Load user error:', error);
+      this.setState({
+        userName: 'Người dùng',
+        userAvatar: null,
+      });
+    }
+  };
+
   handleBack = () => {
-    router.back();
+    const { content, images } = this.state;
+    if (content.trim() || images.length > 0) {
+      Alert.alert(
+        'Hủy bài viết?',
+        'Bạn có chắc muốn hủy? Nội dung sẽ không được lưu.',
+        [
+          { text: 'Tiếp tục viết', style: 'cancel' },
+          { text: 'Hủy bỏ', style: 'destructive', onPress: () => router.back() },
+        ]
+      );
+    } else {
+      router.back();
+    }
   };
 
-  handlePost = () => {
-    const { content } = this.state;
-    console.log('[CreatePost] Posting:', content);
-    // TODO: Call API to create post
-    router.back();
+  validatePost = (): string | null => {
+    const { content, images } = this.state;
+
+    if (!content.trim() && images.length === 0) {
+      return 'Vui lòng nhập nội dung hoặc thêm ảnh';
+    }
+
+    if (content.length > 5000) {
+      return 'Nội dung không được vượt quá 5000 ký tự';
+    }
+
+    if (images.length > 10) {
+      return 'Chỉ được tải lên tối đa 10 ảnh';
+    }
+
+    return null;
   };
 
-  handleAddImage = () => {
-    console.log('[CreatePost] Add image');
-    // TODO: Open image picker
+  handlePost = async () => {
+    const { content, images, isLoading } = this.state;
+
+    if (isLoading) return;
+
+    // Validate
+    const validationError = this.validatePost();
+    if (validationError) {
+      Alert.alert('Lỗi', validationError);
+      return;
+    }
+
+    try {
+      console.log('[CreatePost] Starting post creation process');
+      this.setState({ isLoading: true, error: null, isUploading: false });
+
+      // Upload images first if any
+      let imageUrls: string[] = [];
+      if (images.length > 0) {
+        console.log('[CreatePost] Starting image upload phase');
+        this.setState({ isUploading: true });
+
+        try {
+          imageUrls = await this.uploadImages();
+          console.log('[CreatePost] Image upload completed, URLs:', imageUrls);
+        } catch (uploadError: any) {
+          console.error('[CreatePost] Image upload failed:', uploadError);
+          this.setState({ isUploading: false });
+          throw new Error(`Lỗi tải ảnh: ${uploadError.message}`);
+        }
+
+        this.setState({ isUploading: false });
+      }
+
+      // Create post
+      console.log('[CreatePost] Creating post with data:', {
+        contentLength: content.trim().length,
+        imageCount: imageUrls.length,
+      });
+
+      await PostService.createPost({
+        content: content.trim(),
+        images: imageUrls,
+        visibility: 'public',
+        allowComments: true,
+      });
+
+      console.log('[CreatePost] Post created successfully');
+      Alert.alert('Thành công', 'Đã đăng bài viết thành công!', [
+        { text: 'OK', onPress: () => router.back() },
+      ]);
+    } catch (error: any) {
+      console.error('[CreatePost] Post creation error:', error);
+      console.error('[CreatePost] Error type:', typeof error);
+      console.error('[CreatePost] Error message:', error?.message);
+      console.error('[CreatePost] Error stack:', error?.stack);
+
+      // Determine error message based on error type
+      let errorMessage = 'Đã xảy ra lỗi khi đăng bài';
+
+      if (error?.message) {
+        if (error.message.includes('Lỗi tải ảnh')) {
+          errorMessage = error.message;
+        } else if (error.message.includes('Network request failed')) {
+          errorMessage = 'Lỗi kết nối mạng. Vui lòng kiểm tra internet và thử lại.';
+        } else if (error.message.includes('authentication')) {
+          errorMessage = 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
+        } else if (error.message.includes('validation')) {
+          errorMessage = 'Dữ liệu không hợp lệ. Vui lòng kiểm tra lại nội dung.';
+        } else {
+          errorMessage = error.message;
+        }
+      }
+
+      this.setState({
+        error: errorMessage,
+        isUploading: false,
+      });
+
+      Alert.alert('Lỗi', errorMessage);
+    } finally {
+      this.setState({ isLoading: false, isUploading: false });
+    }
+  };
+
+  uploadImages = async (): Promise<string[]> => {
+    const { images } = this.state;
+
+    try {
+      console.log('[CreatePost] Starting image upload process');
+      console.log('[CreatePost] Number of images to upload:', images.length);
+
+      if (!images || images.length === 0) {
+        console.log('[CreatePost] No images to upload');
+        return [];
+      }
+
+      // Validate images before upload
+      const validImages = images.filter(image => {
+        if (!image.uri) {
+          console.error('[CreatePost] Image missing URI:', image);
+          return false;
+        }
+        return true;
+      });
+
+      if (validImages.length === 0) {
+        throw new Error('Không có ảnh hợp lệ để tải lên.');
+      }
+
+      console.log('[CreatePost] Valid images count:', validImages.length);
+
+      // Prepare images for upload
+      const imagesToUpload = validImages.map((image, index) => ({
+        uri: image.uri,
+        fileName: image.fileName || `photo-${Date.now()}-${index}.jpg`,
+      }));
+
+      console.log('[CreatePost] Prepared images for upload:', imagesToUpload.map(img => ({
+        fileName: img.fileName,
+        uri: img.uri.substring(0, 50) + '...'
+      })));
+
+      // Upload all images at once
+      const urls = await PostService.uploadImages(imagesToUpload);
+
+      console.log('[CreatePost] Upload completed successfully');
+      console.log('[CreatePost] Received URLs:', urls);
+
+      if (!urls || urls.length === 0) {
+        throw new Error('Server không trả về URL ảnh.');
+      }
+
+      return urls;
+    } catch (error: any) {
+      console.error('[CreatePost] Upload error occurred:', error);
+      console.error('[CreatePost] Error type:', typeof error);
+      console.error('[CreatePost] Error message:', error?.message);
+      console.error('[CreatePost] Error stack:', error?.stack);
+
+      // Try to extract meaningful error information safely
+      let errorDetails = {};
+      try {
+        errorDetails = {
+          message: error?.message || 'No message',
+          name: error?.name || 'Unknown error',
+          type: typeof error,
+          hasStack: !!error?.stack,
+        };
+
+        // Only log if we have meaningful details
+        if (errorDetails.message !== 'No message') {
+          console.error('[CreatePost] Error details object:', JSON.stringify(errorDetails, null, 2));
+        }
+      } catch (detailError) {
+        console.error('[CreatePost] Could not extract error details:', detailError);
+        errorDetails = { extractionFailed: true };
+      }
+
+      // Re-throw with original message if available, otherwise use generic message
+      const errorMessage = error?.message || 'Không thể tải ảnh lên. Vui lòng thử lại.';
+      throw new Error(errorMessage);
+    }
+  };
+
+  handleAddImage = async () => {
+    const { images } = this.state;
+
+    if (images.length >= 10) {
+      Alert.alert('Giới hạn ảnh', 'Chỉ được tải lên tối đa 10 ảnh');
+      return;
+    }
+
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsMultipleSelection: true,
+        quality: 0.8,
+        selectionLimit: 10 - images.length,
+      });
+
+      if (!result.canceled && result.assets) {
+        const newImages = result.assets.map((asset) => ({
+          uri: asset.uri,
+          fileName: asset.fileName || undefined,
+          type: asset.type,
+          fileSize: asset.fileSize,
+          width: asset.width,
+          height: asset.height,
+        }));
+
+        this.setState({
+          images: [...images, ...newImages].slice(0, 10),
+        });
+      }
+    } catch (error) {
+      console.error('[CreatePost] Image picker error:', error);
+      Alert.alert('Lỗi', 'Không thể chọn ảnh. Vui lòng thử lại.');
+    }
+  };
+
+  handleRemoveImage = (index: number) => {
+    const { images } = this.state;
+    this.setState({
+      images: images.filter((_, i) => i !== index),
+    });
   };
 
   handleAddEmoji = () => {
-    console.log('[CreatePost] Add emoji');
-    // TODO: Open emoji picker
+    // Focus vào TextInput để mở keyboard emoji của hệ điều hành
+    this.textInputRef.current?.focus();
   };
 
   render() {
-    const { content } = this.state;
-    const { userName = CreatePostText.userName, userAvatar } = this.props;
+    const { content, images, isLoading, isUploading, userName, userAvatar } = this.state;
+    const characterCount = content.length;
+    const maxCharacters = 5000;
 
     return (
       <KeyboardAvoidingView
@@ -136,11 +401,10 @@ export class CreatePostScreen extends Component<CreatePostProps, CreatePostState
           {/* User Info */}
           <View style={styles.userInfo}>
             <View style={styles.avatar}>
-              {userAvatar ? (
-                <Image source={{ uri: userAvatar }} style={styles.avatarImage} />
-              ) : (
-                <View style={styles.avatarPlaceholder} />
-              )}
+              <Image 
+                source={userAvatar ? { uri: userAvatar } : require('@/assets/images/avatar-default/avatar-default.png')} 
+                style={styles.avatarImage} 
+              />
             </View>
             <View style={styles.userDetails}>
               <Text style={styles.userName}>{userName}</Text>
@@ -150,6 +414,7 @@ export class CreatePostScreen extends Component<CreatePostProps, CreatePostState
 
           {/* Text Input */}
           <TextInput
+            ref={this.textInputRef}
             style={styles.textInput}
             placeholder={CreatePostText.placeholder}
             placeholderTextColor={CreatePostColors.textPlaceholder}
@@ -157,7 +422,50 @@ export class CreatePostScreen extends Component<CreatePostProps, CreatePostState
             value={content}
             onChangeText={(text) => this.setState({ content: text })}
             autoFocus
+            editable={!isLoading}
           />
+
+          {/* Character Counter */}
+          {characterCount > 0 && (
+            <Text
+              style={[
+                styles.characterCounter,
+                characterCount > maxCharacters && styles.characterCounterError,
+              ]}>
+              {characterCount} / {maxCharacters}
+            </Text>
+          )}
+
+          {/* Image Preview Grid */}
+          {images.length > 0 && (
+            <View style={styles.imageGrid}>
+              {images.map((image, index) => (
+                <View key={index} style={styles.imagePreviewContainer}>
+                  <Image source={{ uri: image.uri }} style={styles.imagePreview} />
+                  <TouchableOpacity
+                    style={styles.removeImageButton}
+                    onPress={() => this.handleRemoveImage(index)}>
+                    <Text style={styles.removeImageText}>✕</Text>
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {/* Image Count */}
+          {images.length > 0 && (
+            <Text style={styles.imageCount}>
+              {images.length} / 10 ảnh
+            </Text>
+          )}
+
+          {/* Uploading Indicator */}
+          {isUploading && (
+            <View style={styles.uploadingContainer}>
+              <ActivityIndicator size="small" color={CreatePostColors.buttonGradient[0]} />
+              <Text style={styles.uploadingText}>Đang tải ảnh lên...</Text>
+            </View>
+          )}
         </ScrollView>
 
         {/* Bottom Toolbar */}
@@ -166,7 +474,8 @@ export class CreatePostScreen extends Component<CreatePostProps, CreatePostState
           <TouchableOpacity
             style={styles.iconButton}
             onPress={this.handleAddImage}
-            activeOpacity={0.7}>
+            activeOpacity={0.7}
+            disabled={isLoading || images.length >= 10}>
             <CameraIcon size={scaleSize(CreatePostDimensions.iconSize)} />
           </TouchableOpacity>
 
@@ -174,21 +483,31 @@ export class CreatePostScreen extends Component<CreatePostProps, CreatePostState
           <TouchableOpacity
             style={styles.iconButton}
             onPress={this.handleAddEmoji}
-            activeOpacity={0.7}>
+            activeOpacity={0.7}
+            disabled={isLoading}>
             <EmojiIcon size={scaleSize(CreatePostDimensions.iconSize)} />
           </TouchableOpacity>
 
           {/* Post Button */}
           <TouchableOpacity
-            style={styles.postButton}
+            style={[styles.postButton, isLoading && styles.postButtonDisabled]}
             onPress={this.handlePost}
-            activeOpacity={0.8}>
+            activeOpacity={0.8}
+            disabled={isLoading}>
             <LinearGradient
-              colors={CreatePostColors.buttonGradient}
+              colors={
+                isLoading
+                  ? (['#CCCCCC', '#AAAAAA'] as const)
+                  : CreatePostColors.buttonGradient
+              }
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 0 }}
               style={styles.postButtonGradient}>
-              <Text style={styles.postButtonText}>{CreatePostText.buttonText}</Text>
+              {isLoading ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <Text style={styles.postButtonText}>{CreatePostText.buttonText}</Text>
+              )}
             </LinearGradient>
           </TouchableOpacity>
         </View>
@@ -246,11 +565,7 @@ const styles = StyleSheet.create({
   avatarImage: {
     width: '100%',
     height: '100%',
-  },
-  avatarPlaceholder: {
-    width: '100%',
-    height: '100%',
-    backgroundColor: CreatePostColors.neutralN01,
+    borderRadius: scaleSize(CreatePostBorderRadius.avatar),
   },
   userDetails: {
     gap: scaleSize(CreatePostSpacing.userInfoVerticalGap),
@@ -276,10 +591,77 @@ const styles = StyleSheet.create({
     lineHeight: scaleSize(CreatePostFontSizes.placeholder * 1.5),
     color: CreatePostColors.textPrimary,
     paddingHorizontal: scaleSize(CreatePostSpacing.contentPaddingHorizontal),
-    paddingTop: scaleSize(24),
+    paddingTop: scaleSize(32),
     paddingBottom: scaleSize(24),
     minHeight: scaleSize(200),
     textAlignVertical: 'top',
+  },
+  characterCounter: {
+    fontFamily: 'Inter',
+    fontWeight: '400',
+    fontSize: scaleSize(12),
+    color: CreatePostColors.textSecondary,
+    textAlign: 'right',
+    paddingHorizontal: scaleSize(CreatePostSpacing.contentPaddingHorizontal),
+    marginTop: scaleSize(8),
+  },
+  characterCounterError: {
+    color: '#FF5256',
+  },
+  imageGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    paddingHorizontal: scaleSize(CreatePostSpacing.contentPaddingHorizontal),
+    marginTop: scaleSize(16),
+    gap: scaleSize(8),
+  },
+  imagePreviewContainer: {
+    width: scaleSize(100),
+    height: scaleSize(100),
+    borderRadius: scaleSize(8),
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  imagePreview: {
+    width: '100%',
+    height: '100%',
+  },
+  removeImageButton: {
+    position: 'absolute',
+    top: scaleSize(4),
+    right: scaleSize(4),
+    width: scaleSize(24),
+    height: scaleSize(24),
+    borderRadius: scaleSize(12),
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  removeImageText: {
+    color: '#FFFFFF',
+    fontSize: scaleSize(16),
+    fontWeight: '600',
+  },
+  imageCount: {
+    fontFamily: 'Inter',
+    fontWeight: '400',
+    fontSize: scaleSize(12),
+    color: CreatePostColors.textSecondary,
+    paddingHorizontal: scaleSize(CreatePostSpacing.contentPaddingHorizontal),
+    marginTop: scaleSize(8),
+  },
+  uploadingContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: scaleSize(8),
+    paddingHorizontal: scaleSize(CreatePostSpacing.contentPaddingHorizontal),
+    paddingVertical: scaleSize(12),
+  },
+  uploadingText: {
+    fontFamily: 'Inter',
+    fontWeight: '400',
+    fontSize: scaleSize(14),
+    color: CreatePostColors.textSecondary,
   },
   toolbar: {
     flexDirection: 'row',
@@ -304,6 +686,9 @@ const styles = StyleSheet.create({
     flex: 1,
     borderRadius: scaleSize(CreatePostBorderRadius.button),
     overflow: 'hidden',
+  },
+  postButtonDisabled: {
+    opacity: 0.6,
   },
   postButtonGradient: {
     paddingVertical: scaleSize(CreatePostSpacing.buttonPaddingVertical),

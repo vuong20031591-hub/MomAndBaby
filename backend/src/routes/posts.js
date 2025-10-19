@@ -14,18 +14,27 @@ const {
   validateQuery,
   validateParams,
   schemas,
+  uploadPostImages,
 } = require('../middlewares');
 const { createPostLimiter } = require('../middlewares/rateLimiter');
 const Joi = require('joi');
 
 // Validation schemas
 const createPostSchema = Joi.object({
-  content: Joi.string().required().max(5000),
+  content: Joi.string().allow('').max(5000).optional(),
   images: Joi.array().items(Joi.string().uri()).max(10).optional(),
   visibility: Joi.string().valid('public', 'family', 'private').optional(),
   allowComments: Joi.boolean().optional(),
   tags: Joi.array().items(Joi.string()).max(10).optional(),
   category: Joi.string().valid('pregnancy_tips', 'baby_care', 'health', 'general').optional(),
+}).custom((value, helpers) => {
+  // Must have at least content or images
+  if (!value.content && (!value.images || value.images.length === 0)) {
+    return helpers.error('any.invalid', { 
+      message: 'Post must have either content or at least one image' 
+    });
+  }
+  return value;
 });
 
 const updatePostSchema = Joi.object({
@@ -53,6 +62,15 @@ const userIdParamsSchema = Joi.object({
 });
 
 // Routes
+
+// Upload images
+router.post(
+  '/upload-images',
+  authenticate,
+  uploadPostImages,
+  postController.uploadImages
+);
+
 router.post(
   '/',
   authenticate,
@@ -67,6 +85,12 @@ router.get(
   validateQuery(getPostsQuerySchema),
   postController.getPosts
 );
+
+// Get bookmarked posts (MUST be before /:id route)
+router.get('/bookmarks', authenticate, engagementController.getBookmarkedPosts);
+
+// Get liked posts (MUST be before /:id route)
+router.get('/liked', authenticate, engagementController.getLikedPosts);
 
 router.get(
   '/:id',
@@ -157,6 +181,23 @@ router.post(
 );
 
 router.delete('/:id/bookmark', authenticate, validateParams(postIdParamsSchema), engagementController.removeBookmark);
+
+// Post reports
+const reportPostSchema = Joi.object({
+  reason: Joi.string().valid('spam', 'inappropriate', 'harassment', 'misinformation', 'other').required(),
+  details: Joi.string().max(500).optional().allow(''),
+});
+
+router.post(
+  '/:id/report',
+  authenticate,
+  validateParams(postIdParamsSchema),
+  validateBody(reportPostSchema),
+  engagementController.reportPost
+);
+
+// Hide post from feed
+router.post('/:id/hide', authenticate, validateParams(postIdParamsSchema), engagementController.hidePost);
 
 module.exports = router;
 

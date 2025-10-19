@@ -13,13 +13,14 @@ import {
 } from '@/constants/signup';
 import { authService } from '@/services';
 import type { SignupFormData, SignupFormErrors } from '@/types/signup';
-import { getUserRole } from '@/utils/role-storage';
+import { saveUserRole } from '@/utils/role-storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import React, { Component } from 'react';
 import {
     ActivityIndicator,
     Alert,
+    Platform,
     ScrollView,
     StatusBar,
     StyleSheet,
@@ -41,6 +42,13 @@ interface SignupScreenState {
 
 interface SignupScreenProps {
   role?: string;
+  onGoogleSignup?: () => void;
+  onAppleSignup?: () => void;
+  googleLoading?: boolean;
+  isAppleSignInAvailable?: boolean;
+  prefilledEmail?: string;
+  prefilledName?: string;
+  isEmailFromSocial?: boolean;
 }
 
 export class SignupScreen extends Component<SignupScreenProps, SignupScreenState> {
@@ -48,8 +56,8 @@ export class SignupScreen extends Component<SignupScreenProps, SignupScreenState
     super(props);
     this.state = {
       formData: {
-        phoneNumber: '',
-        fullName: '',
+        phoneNumber: props.prefilledEmail || '',
+        fullName: props.prefilledName || '',
         password: '',
         confirmPassword: '',
       },
@@ -58,6 +66,19 @@ export class SignupScreen extends Component<SignupScreenProps, SignupScreenState
       showConfirmPassword: false,
       isLoading: false,
     };
+  }
+
+  componentDidMount() {
+    // Auto-fill email and name from social login
+    if (this.props.prefilledEmail || this.props.prefilledName) {
+      this.setState({
+        formData: {
+          ...this.state.formData,
+          phoneNumber: this.props.prefilledEmail || this.state.formData.phoneNumber,
+          fullName: this.props.prefilledName || this.state.formData.fullName,
+        },
+      });
+    }
   }
 
   handleInputChange = (field: keyof SignupFormData, value: string) => {
@@ -136,6 +157,11 @@ export class SignupScreen extends Component<SignupScreenProps, SignupScreenState
     this.setState({ isLoading: true });
 
     try {
+      // Save role to AsyncStorage
+      const userRole = this.props.role || 'pregnant';
+      await saveUserRole(userRole as 'pregnant' | 'family');
+      console.log('[SignupScreen] Saved role to AsyncStorage:', userRole);
+
       // Send OTP
       const result = await authService.sendOTP({
         phone: this.state.formData.phoneNumber,
@@ -170,31 +196,15 @@ export class SignupScreen extends Component<SignupScreenProps, SignupScreenState
   };
 
   handleGoogleSignup = async () => {
-    // TODO: Implement Google signup
-    console.log('Google signup');
-
-    // Get user role from storage
-    const role = await getUserRole();
-
-    // Navigate to social-phone screen
-    router.push({
-      pathname: '/social-phone',
-      params: { role: role || 'pregnant' }
-    });
+    if (this.props.onGoogleSignup) {
+      this.props.onGoogleSignup();
+    }
   };
 
   handleAppleSignup = async () => {
-    // TODO: Implement Apple signup
-    console.log('Apple signup');
-
-    // Get user role from storage
-    const role = await getUserRole();
-
-    // Navigate to social-phone screen
-    router.push({
-      pathname: '/social-phone',
-      params: { role: role || 'pregnant' }
-    });
+    if (this.props.onAppleSignup) {
+      this.props.onAppleSignup();
+    }
   };
 
   render() {
@@ -242,13 +252,17 @@ export class SignupScreen extends Component<SignupScreenProps, SignupScreenState
             {/* Phone Number Input */}
             <View style={styles.inputContainer}>
               <TextInput
-                style={styles.input}
-                placeholder="Số điện thoại"
+                style={[
+                  styles.input,
+                  this.props.isEmailFromSocial && styles.inputDisabled
+                ]}
+                placeholder={this.props.isEmailFromSocial ? "Email từ Google Sign In" : "Số điện thoại"}
                 placeholderTextColor={SignupColors.neutral}
                 value={formData.phoneNumber}
                 onChangeText={(text) => this.handleInputChange('phoneNumber', text)}
-                keyboardType="phone-pad"
-                maxLength={10}
+                keyboardType={this.props.isEmailFromSocial ? "email-address" : "phone-pad"}
+                maxLength={this.props.isEmailFromSocial ? 100 : 10}
+                editable={!this.props.isEmailFromSocial}
               />
               {errors.phoneNumber && <Text style={styles.errorText}>{errors.phoneNumber}</Text>}
             </View>
@@ -256,11 +270,15 @@ export class SignupScreen extends Component<SignupScreenProps, SignupScreenState
             {/* Full Name Input */}
             <View style={styles.inputContainer}>
               <TextInput
-                style={styles.input}
-                placeholder="Họ và tên"
+                style={[
+                  styles.input,
+                  this.props.isEmailFromSocial && this.props.prefilledName && styles.inputDisabled
+                ]}
+                placeholder={this.props.isEmailFromSocial && this.props.prefilledName ? "Tên từ Google Sign In" : "Họ và tên"}
                 placeholderTextColor={SignupColors.neutral}
                 value={formData.fullName}
                 onChangeText={(text) => this.handleInputChange('fullName', text)}
+                editable={!(this.props.isEmailFromSocial && this.props.prefilledName)}
               />
               {errors.fullName && <Text style={styles.errorText}>{errors.fullName}</Text>}
             </View>
@@ -275,6 +293,9 @@ export class SignupScreen extends Component<SignupScreenProps, SignupScreenState
                   value={formData.password}
                   onChangeText={(text) => this.handleInputChange('password', text)}
                   secureTextEntry={!showPassword}
+                  editable={true}
+                  autoComplete="password"
+                  textContentType="newPassword"
                 />
                 <TouchableOpacity onPress={this.togglePasswordVisibility} style={styles.eyeIcon}>
                   {showPassword ? (
@@ -301,6 +322,9 @@ export class SignupScreen extends Component<SignupScreenProps, SignupScreenState
                   value={formData.confirmPassword}
                   onChangeText={(text) => this.handleInputChange('confirmPassword', text)}
                   secureTextEntry={!showConfirmPassword}
+                  editable={true}
+                  autoComplete="password"
+                  textContentType="password"
                 />
                 <TouchableOpacity
                   onPress={this.toggleConfirmPasswordVisibility}
@@ -351,17 +375,24 @@ export class SignupScreen extends Component<SignupScreenProps, SignupScreenState
                 onPress={this.handleGoogleSignup}
                 style={styles.socialButton}
                 activeOpacity={0.8}>
-                <GoogleIcon size={scaleSize(24)} />
+                <View style={styles.iconContainer}>
+                  <GoogleIcon size={scaleSize(22)} />
+                </View>
                 <Text style={styles.socialButtonText}>Google</Text>
               </TouchableOpacity>
 
-              <TouchableOpacity
-                onPress={this.handleAppleSignup}
-                style={[styles.socialButton, styles.appleButton]}
-                activeOpacity={0.8}>
-                <AppleIcon size={scaleSize(28)} />
-                <Text style={[styles.socialButtonText, styles.appleButtonText]}>Apple</Text>
-              </TouchableOpacity>
+              {/* Apple Button - Only show on iOS */}
+              {Platform.OS === 'ios' && (
+                <TouchableOpacity
+                  onPress={this.handleAppleSignup}
+                  style={[styles.socialButton, styles.appleButton]}
+                  activeOpacity={0.8}>
+                  <View style={styles.iconContainer}>
+                    <AppleIcon size={scaleSize(22)} />
+                  </View>
+                  <Text style={[styles.socialButtonText, styles.appleButtonText]}>Apple</Text>
+                </TouchableOpacity>
+              )}
             </View>
           </Animated.View>
 
@@ -448,6 +479,11 @@ const styles = StyleSheet.create({
     fontSize: scaleSize(16),
     color: SignupColors.black,
   },
+  inputDisabled: {
+    backgroundColor: '#f0f0f0',
+    color: '#999',
+    opacity: 0.7,
+  },
   passwordInputWrapper: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -518,14 +554,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: Spacing.md,
   },
+  iconContainer: {
+    width: scaleSize(22),
+    height: scaleSize(22),
+    justifyContent: 'center',
+    alignItems: 'center',
+    flexShrink: 0,
+  },
   socialButton: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: scaleSize(12),
+    gap: scaleSize(10),
     paddingVertical: scaleSize(14),
-    paddingHorizontal: scaleSize(32),
+    paddingHorizontal: scaleSize(16),
     borderRadius: BorderRadius.sm,
     borderWidth: 1.5,
     borderColor: SignupColors.neutralBorder,
@@ -536,7 +579,7 @@ const styles = StyleSheet.create({
     borderColor: SignupColors.black,
   },
   socialButtonText: {
-    fontSize: scaleSize(16),
+    fontSize: scaleSize(15),
     fontWeight: '400',
     color: SignupColors.black,
   },

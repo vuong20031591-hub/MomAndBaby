@@ -3,13 +3,15 @@
  * Màn hình hiển thị danh sách thông báo
  */
 
-import { MOCK_NOTIFICATIONS, NotificationColors } from '@/constants/notifications';
+import { NotificationColors } from '@/constants/notifications';
 import { scaleSize } from '@/constants/signup';
-import type { Notification, NotificationFilter } from '@/types/notification';
+import { familyService, notificationService, type NotificationData } from '@/services';
+import type { Notification, NotificationFilter, NotificationStatus, NotificationType } from '@/types/notification';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { Component } from 'react';
 import {
+    ActivityIndicator,
     Alert,
     FlatList,
     RefreshControl,
@@ -29,23 +31,113 @@ interface NotificationsScreenState {
   activeFilter: NotificationFilter['type'];
   searchQuery: string;
   refreshing: boolean;
+  isLoading: boolean;
+  unreadCount: number;
 }
 
 export class NotificationsScreen extends Component<{}, NotificationsScreenState> {
   constructor(props: {}) {
     super(props);
     this.state = {
-      notifications: MOCK_NOTIFICATIONS,
-      filteredNotifications: MOCK_NOTIFICATIONS,
+      notifications: [],
+      filteredNotifications: [],
       activeFilter: 'all',
       searchQuery: '',
       refreshing: false,
+      isLoading: true,
+      unreadCount: 0,
     };
   }
 
   componentDidMount() {
-    this.applyFilters();
+    this.loadNotifications();
   }
+
+  /**
+   * Map backend notification data to frontend format
+   */
+  mapNotificationData = (data: NotificationData): Notification => {
+    // Map type
+    let type: NotificationType = 'system';
+    if (data.type === 'family_request' || data.type === 'family_accepted' || data.type === 'family_rejected') {
+      type = 'connection';
+    }
+
+    // Map status
+    let status: NotificationStatus = data.isRead ? 'read' : 'unread';
+    let canRespond = false;
+    
+    if (data.type === 'family_request') {
+      status = 'pending';
+      canRespond = true;
+    } else if (data.type === 'family_accepted') {
+      status = 'accepted';
+    } else if (data.type === 'family_rejected') {
+      status = 'rejected';
+    }
+
+    return {
+      id: data._id,
+      user: {
+        id: data.senderId?._id || '',
+        name: data.senderId?.name || 'Hệ thống',
+        phone: '', // Phone not provided by backend
+        avatar: data.senderId?.avatar,
+      },
+      message: data.content,
+      timestamp: new Date(data.createdAt),
+      isRead: data.isRead,
+      type,
+      status,
+      canRespond,
+      targetId: data.targetId, // Relationship ID for accept/reject
+    };
+  };
+
+  /**
+   * Get time ago string
+   */
+  getTimeAgo = (date: Date): string => {
+    const now = new Date();
+    const diffMs = now.getTime() - date.getTime();
+    const diffMins = Math.floor(diffMs / 60000);
+    const diffHours = Math.floor(diffMs / 3600000);
+    const diffDays = Math.floor(diffMs / 86400000);
+
+    if (diffMins < 60) {
+      return `${diffMins} phút trước`;
+    } else if (diffHours < 24) {
+      return `${diffHours} giờ trước`;
+    } else {
+      return `${diffDays} ngày trước`;
+    }
+  };
+
+  /**
+   * Load notifications from API
+   */
+  loadNotifications = async () => {
+    try {
+      this.setState({ isLoading: true });
+      
+      const response = await notificationService.getNotifications({
+        page: 1,
+        limit: 50,
+      });
+
+      const mappedNotifications = response.notifications.map(this.mapNotificationData);
+
+      this.setState({
+        notifications: mappedNotifications,
+        unreadCount: response.unreadCount,
+        isLoading: false,
+      }, this.applyFilters);
+    } catch (error: any) {
+      console.error('[Notifications] Load error:', error);
+      this.setState({ isLoading: false });
+      Alert.alert('Lỗi', error.message || 'Không thể tải thông báo');
+    }
+  };
 
   applyFilters = () => {
     const { notifications, activeFilter, searchQuery } = this.state;
@@ -80,46 +172,142 @@ export class NotificationsScreen extends Component<{}, NotificationsScreenState>
     this.setState({ searchQuery: text }, this.applyFilters);
   };
 
-  handleMarkAllRead = () => {
-    const { notifications } = this.state;
-    const updatedNotifications = notifications.map((n) => ({ ...n, isRead: true }));
-    this.setState({ notifications: updatedNotifications }, this.applyFilters);
-    Alert.alert('Thành công', 'Đã đánh dấu tất cả thông báo là đã đọc');
+  handleMarkAllRead = async () => {
+    try {
+      await notificationService.markAllAsRead();
+      
+      const { notifications } = this.state;
+      const updatedNotifications = notifications.map((n) => ({ ...n, isRead: true }));
+      this.setState({ 
+        notifications: updatedNotifications,
+        unreadCount: 0,
+      }, this.applyFilters);
+      
+      Alert.alert('Thành công', 'Đã đánh dấu tất cả thông báo là đã đọc');
+    } catch (error: any) {
+      console.error('[Notifications] Mark all read error:', error);
+      Alert.alert('Lỗi', error.message || 'Không thể đánh dấu đã đọc');
+    }
   };
 
-  handleAccept = (id: string) => {
-    const { notifications } = this.state;
-    const updatedNotifications = notifications.map((n) =>
-      n.id === id ? { ...n, status: 'accepted' as const, canRespond: false, isRead: true } : n
-    );
-    this.setState({ notifications: updatedNotifications }, this.applyFilters);
-    Alert.alert('Thành công', 'Đã chấp nhận yêu cầu kết nối');
+  handleAccept = async (id: string) => {
+    try {
+      // Find the notification to get the relationship ID
+      const notification = this.state.notifications.find(n => n.id === id);
+      if (!notification) {
+        Alert.alert('Lỗi', 'Không tìm thấy thông báo');
+        return;
+      }
+
+      if (!notification.targetId) {
+        Alert.alert('Lỗi', 'Không tìm thấy thông tin liên kết');
+        return;
+      }
+
+      // Check if already responded
+      if (!notification.canRespond || notification.status !== 'pending') {
+        Alert.alert('Thông báo', 'Yêu cầu này đã được xử lý');
+        return;
+      }
+
+      // Disable buttons immediately to prevent double-click
+      const { notifications } = this.state;
+      const updatedNotifications = notifications.map((n) =>
+        n.id === id ? { ...n, canRespond: false } : n
+      );
+      this.setState({ notifications: updatedNotifications }, this.applyFilters);
+
+      // Call API to accept request using relationship ID
+      await familyService.respondRequest(notification.targetId, 'accepted');
+
+      // Mark notification as read
+      await notificationService.markAsRead(id);
+
+      // Reload notifications from server to get updated data
+      await this.loadNotifications();
+      
+      Alert.alert('Thành công', 'Đã chấp nhận yêu cầu kết nối');
+    } catch (error: any) {
+      console.error('[Notifications] Accept error:', error);
+      
+      // Reload to get correct state from server
+      await this.loadNotifications();
+      
+      Alert.alert('Lỗi', error.message || 'Không thể chấp nhận yêu cầu. Vui lòng thử lại.');
+    }
   };
 
-  handleReject = (id: string) => {
-    const { notifications } = this.state;
-    const updatedNotifications = notifications.map((n) =>
-      n.id === id ? { ...n, status: 'rejected' as const, canRespond: false, isRead: true } : n
-    );
-    this.setState({ notifications: updatedNotifications }, this.applyFilters);
-    Alert.alert('Thành công', 'Đã từ chối yêu cầu kết nối');
+  handleReject = async (id: string) => {
+    try {
+      // Find the notification to get the relationship ID
+      const notification = this.state.notifications.find(n => n.id === id);
+      if (!notification) {
+        Alert.alert('Lỗi', 'Không tìm thấy thông báo');
+        return;
+      }
+
+      if (!notification.targetId) {
+        Alert.alert('Lỗi', 'Không tìm thấy thông tin liên kết');
+        return;
+      }
+
+      // Check if already responded
+      if (!notification.canRespond || notification.status !== 'pending') {
+        Alert.alert('Thông báo', 'Yêu cầu này đã được xử lý');
+        return;
+      }
+
+      // Disable buttons immediately to prevent double-click
+      const { notifications } = this.state;
+      const updatedNotifications = notifications.map((n) =>
+        n.id === id ? { ...n, canRespond: false } : n
+      );
+      this.setState({ notifications: updatedNotifications }, this.applyFilters);
+
+      // Call API to reject request using relationship ID
+      await familyService.respondRequest(notification.targetId, 'rejected');
+
+      // Mark notification as read
+      await notificationService.markAsRead(id);
+
+      // Reload notifications from server to get updated data
+      await this.loadNotifications();
+      
+      Alert.alert('Thành công', 'Đã từ chối yêu cầu kết nối');
+    } catch (error: any) {
+      console.error('[Notifications] Reject error:', error);
+      
+      // Reload to get correct state from server
+      await this.loadNotifications();
+      
+      Alert.alert('Lỗi', error.message || 'Không thể từ chối yêu cầu. Vui lòng thử lại.');
+    }
   };
 
-  handleNotificationPress = (id: string) => {
-    const { notifications } = this.state;
-    const updatedNotifications = notifications.map((n) =>
-      n.id === id ? { ...n, isRead: true } : n
-    );
-    this.setState({ notifications: updatedNotifications }, this.applyFilters);
+  handleNotificationPress = async (id: string) => {
+    try {
+      const { notifications } = this.state;
+      const notification = notifications.find(n => n.id === id);
+
+      if (!notification) return;
+
+      // Mark as read
+      const updatedNotifications = notifications.map((n) =>
+        n.id === id ? { ...n, isRead: true } : n
+      );
+      this.setState({ notifications: updatedNotifications }, this.applyFilters);
+
+      // Mark as read on server
+      await notificationService.markAsRead(id);
+    } catch (error: any) {
+      console.error('[Notifications] Press error:', error);
+    }
   };
 
-  handleRefresh = () => {
+  handleRefresh = async () => {
     this.setState({ refreshing: true });
-    // Simulate API call
-    setTimeout(() => {
-      this.setState({ refreshing: false });
-      Alert.alert('Đã cập nhật', 'Danh sách thông báo đã được làm mới');
-    }, 1500);
+    await this.loadNotifications();
+    this.setState({ refreshing: false });
   };
 
   renderFilterButton = (
@@ -214,6 +402,17 @@ export class NotificationsScreen extends Component<{}, NotificationsScreenState>
   };
 
   renderEmptyState = () => {
+    const { isLoading } = this.state;
+    
+    if (isLoading) {
+      return (
+        <View style={styles.emptyContainer}>
+          <ActivityIndicator size="large" color={NotificationColors.primary} />
+          <Text style={styles.emptyText}>Đang tải...</Text>
+        </View>
+      );
+    }
+    
     return (
       <View style={styles.emptyContainer}>
         <Ionicons
@@ -227,7 +426,7 @@ export class NotificationsScreen extends Component<{}, NotificationsScreenState>
   };
 
   render() {
-    const { filteredNotifications, refreshing } = this.state;
+    const { filteredNotifications, refreshing, isLoading } = this.state;
 
     return (
       <View style={styles.container}>

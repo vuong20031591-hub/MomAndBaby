@@ -112,11 +112,12 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: HomeColors.neutralN08,
     marginBottom: 4,
+    lineHeight: FontSizes.body * 1.3,
   },
   commentText: {
     fontSize: FontSizes.body,
     color: HomeColors.neutralN08,
-    lineHeight: 20,
+    lineHeight: FontSizes.body * 1.4,
   },
   likeBadge: {
     position: 'absolute',

@@ -3,13 +3,72 @@
  * Tab navigator với 5 tabs: Home, Book, Shop, Lovely, Profile
  */
 
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import MaskedView from '@react-native-masked-view/masked-view';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Tabs } from 'expo-router';
 import React from 'react';
-import { Platform } from 'react-native';
+import { Platform, Text } from 'react-native';
 
-import { AIIcon, BookIcon, ProfileIcon, ShopIcon } from '@/components/icons';
+import {
+    AITabIcon,
+    BookTabIcon,
+    LovelyTabIcon,
+    ProfileTabIcon,
+    ShopTabIcon,
+} from '@/components/tabs/TabIcons';
 import { HomeColors, TabBar } from '@/constants/home';
+
+// Gradient Label Component
+const GradientLabel = ({ focused, children }: { focused: boolean; children: string }) => {
+  if (!focused) {
+    return (
+      <Text
+        numberOfLines={1}
+        style={{
+          fontSize: TabBar.labelFontSize,
+          fontWeight: '600',
+          color: HomeColors.neutralMain,
+        }}
+      >
+        {children}
+      </Text>
+    );
+  }
+
+  return (
+    <MaskedView
+      maskElement={
+        <Text
+          numberOfLines={1}
+          style={{
+            fontSize: TabBar.labelFontSize,
+            fontWeight: '600',
+            textAlign: 'center',
+          }}
+        >
+          {children}
+        </Text>
+      }
+    >
+      <LinearGradient
+        colors={['#FF9799', '#FF5256']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 0 }}
+      >
+        <Text
+          numberOfLines={1}
+          style={{
+            fontSize: TabBar.labelFontSize,
+            fontWeight: '600',
+            opacity: 0,
+          }}
+        >
+          {children}
+        </Text>
+      </LinearGradient>
+    </MaskedView>
+  );
+};
 
 export default function TabLayout() {
   return (
@@ -37,11 +96,14 @@ export default function TabLayout() {
         options={{
           title: 'Mẹ bầu',
           tabBarIcon: ({ color, focused }) => (
-            <MaterialCommunityIcons
-              name="heart"
+            <LovelyTabIcon
               size={TabBar.iconSize}
-              color={focused ? HomeColors.primary : color}
+              color={color}
+              focused={focused}
             />
+          ),
+          tabBarLabel: ({ focused }) => (
+            <GradientLabel focused={focused}>Mẹ bầu</GradientLabel>
           ),
         }}
       />
@@ -50,11 +112,14 @@ export default function TabLayout() {
         options={{
           title: 'Cẩm nang',
           tabBarIcon: ({ color, focused }) => (
-            <BookIcon
+            <BookTabIcon
               size={TabBar.iconSize}
               color={color}
               focused={focused}
             />
+          ),
+          tabBarLabel: ({ focused }) => (
+            <GradientLabel focused={focused}>Cẩm nang</GradientLabel>
           ),
         }}
       />
@@ -63,11 +128,14 @@ export default function TabLayout() {
         options={{
           title: 'Marketplace',
           tabBarIcon: ({ color, focused }) => (
-            <ShopIcon
+            <ShopTabIcon
               size={TabBar.iconSize}
               color={color}
               focused={focused}
             />
+          ),
+          tabBarLabel: ({ focused }) => (
+            <GradientLabel focused={focused}>Marketplace</GradientLabel>
           ),
         }}
       />
@@ -76,11 +144,14 @@ export default function TabLayout() {
         options={{
           title: 'Trợ lý AI',
           tabBarIcon: ({ color, focused }) => (
-            <AIIcon
+            <AITabIcon
               size={TabBar.iconSize}
               color={color}
               focused={focused}
             />
+          ),
+          tabBarLabel: ({ focused }) => (
+            <GradientLabel focused={focused}>Trợ lý AI</GradientLabel>
           ),
         }}
       />
@@ -89,11 +160,14 @@ export default function TabLayout() {
         options={{
           title: 'Cá nhân',
           tabBarIcon: ({ color, focused }) => (
-            <ProfileIcon
+            <ProfileTabIcon
               size={TabBar.iconSize}
               color={color}
               focused={focused}
             />
+          ),
+          tabBarLabel: ({ focused }) => (
+            <GradientLabel focused={focused}>Cá nhân</GradientLabel>
           ),
         }}
       />

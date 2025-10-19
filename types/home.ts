@@ -28,7 +28,8 @@ export interface WeekData {
 export interface PostAuthor {
   id: string;
   name: string;
-  avatar: any; // require() image
+  avatar: any; // { uri: string } or require() image
+  role?: string;
 }
 
 /**
@@ -50,11 +51,17 @@ export interface CommunityPost {
   author: PostAuthor;
   timestamp: string;
   content: string;
-  image?: any; // require() image
+  image?: any; // require() image - DEPRECATED, use images
+  images?: string[]; // Array of image URLs
   likes: number;
   comments: number;
+  shares?: number;
   isLiked: boolean;
+  isBookmarked?: boolean;
   commentsList?: PostComment[];
+  showComments?: boolean; // Toggle inline comment section
+  visibility?: 'public' | 'family' | 'private';
+  allowComments?: boolean;
 }
 
 /**

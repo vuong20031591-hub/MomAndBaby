@@ -4,9 +4,11 @@
  */
 
 import React, { Component } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Image } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { Image } from 'expo-image';
 import { scaleSize } from '@/constants/signup';
 import { NotificationColors } from '@/constants/notifications';
+import { getImageUrl } from '@/utils/image-url';
 import type { Notification } from '@/types/notification';
 
 interface NotificationItemProps {
@@ -96,7 +98,11 @@ export class NotificationItem extends Component<NotificationItemProps> {
         <View style={styles.contentContainer}>
           <View style={styles.userInfo}>
             {notification.user.avatar ? (
-              <Image source={{ uri: notification.user.avatar }} style={styles.avatar} />
+              <Image 
+                source={{ uri: getImageUrl(notification.user.avatar) || notification.user.avatar }} 
+                style={styles.avatar}
+                contentFit="cover"
+              />
             ) : (
               <View style={[styles.avatar, styles.avatarPlaceholder]}>
                 <Text style={styles.avatarText}>

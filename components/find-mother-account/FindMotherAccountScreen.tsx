@@ -7,11 +7,14 @@ import {
     scaleSize,
     Spacing,
 } from '@/constants/find-mother-account';
+import { familyService } from '@/services';
 import MaskedView from '@react-native-masked-view/masked-view';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { Component } from 'react';
 import {
+    ActivityIndicator,
+    Alert,
     Image,
     StyleSheet,
     Text,
@@ -21,9 +24,14 @@ import {
 
 interface FindMotherAccountScreenProps {
   phoneNumber: string;
+  motherId: string;
+  motherName: string;
+  motherAvatar?: string;
 }
 
-interface FindMotherAccountScreenState {}
+interface FindMotherAccountScreenState {
+  isSending: boolean;
+}
 
 // Gradient Text Component
 const GradientText: React.FC<{ text: string; style: any }> = ({ text, style }) => (
@@ -46,20 +54,44 @@ export class FindMotherAccountScreen extends Component<
 > {
   constructor(props: FindMotherAccountScreenProps) {
     super(props);
-    this.state = {};
+    this.state = {
+      isSending: false,
+    };
   }
 
   handleBack = () => {
     router.back();
   };
 
-  handleSendRequest = () => {
-    // Navigate to confirmation screen
-    router.push('/family-confirmation');
+  handleSendRequest = async () => {
+    const { motherId, isSending } = this.state;
+
+    if (isSending) return;
+
+    this.setState({ isSending: true });
+
+    try {
+      await familyService.sendRequest(this.props.motherId);
+      
+      this.setState({ isSending: false });
+
+      // Navigate to confirmation screen
+      router.push('/family-confirmation');
+    } catch (error: any) {
+      console.error('[FindMotherAccount] Send request error:', error);
+      this.setState({ isSending: false });
+      
+      Alert.alert(
+        'Lỗi',
+        error.message || 'Không thể gửi yêu cầu. Vui lòng thử lại.',
+        [{ text: 'OK' }]
+      );
+    }
   };
 
   render() {
-    const { phoneNumber } = this.props;
+    const { phoneNumber, motherName, motherAvatar } = this.props;
+    const { isSending } = this.state;
 
     return (
       <View style={styles.container}>
@@ -84,15 +116,22 @@ export class FindMotherAccountScreen extends Component<
 
         {/* Account Card */}
         <View style={styles.accountCard}>
-          <Image
-            source={require('@/assets/images/find-mother-account/avatar.png')}
-            style={styles.avatar}
-            resizeMode="cover"
-          />
+          {motherAvatar ? (
+            <Image
+              source={{ uri: motherAvatar }}
+              style={styles.avatar}
+              resizeMode="cover"
+            />
+          ) : (
+            <View style={[styles.avatar, styles.avatarPlaceholder]}>
+              <Text style={styles.avatarText}>{motherName.charAt(0).toUpperCase()}</Text>
+            </View>
+          )}
           <View style={styles.accountInfo}>
+            <Text style={styles.motherName}>{motherName}</Text>
             <Text style={styles.phoneNumber}>{phoneNumber}</Text>
             <View style={styles.badge}>
-              {/* Badge content can be added here */}
+              <Text style={styles.badgeText}>Mẹ bầu</Text>
             </View>
           </View>
         </View>
@@ -101,13 +140,18 @@ export class FindMotherAccountScreen extends Component<
         <TouchableOpacity
           onPress={this.handleSendRequest}
           activeOpacity={0.8}
+          disabled={isSending}
           style={styles.sendButtonContainer}>
           <LinearGradient
             colors={FindMotherAccountColors.gradient}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
             style={styles.sendButton}>
-            <Text style={styles.sendButtonText}>{FindMotherAccountText.sendButton}</Text>
+            {isSending ? (
+              <ActivityIndicator color={FindMotherAccountColors.white} />
+            ) : (
+              <Text style={styles.sendButtonText}>{FindMotherAccountText.sendButton}</Text>
+            )}
           </LinearGradient>
         </TouchableOpacity>
 
@@ -122,8 +166,18 @@ export class FindMotherAccountScreen extends Component<
 export default function FindMotherAccountWrapper() {
   const params = useLocalSearchParams();
   const phoneNumber = (params.phoneNumber as string) || '';
+  const motherId = (params.motherId as string) || '';
+  const motherName = (params.motherName as string) || '';
+  const motherAvatar = (params.motherAvatar as string) || '';
   
-  return <FindMotherAccountScreen phoneNumber={phoneNumber} />;
+  return (
+    <FindMotherAccountScreen 
+      phoneNumber={phoneNumber}
+      motherId={motherId}
+      motherName={motherName}
+      motherAvatar={motherAvatar}
+    />
+  );
 }
 
 const styles = StyleSheet.create({
@@ -189,6 +243,22 @@ const styles = StyleSheet.create({
     flexDirection: 'column',
     gap: Spacing.xs,
   },
+  avatarPlaceholder: {
+    backgroundColor: FindMotherAccountColors.primaryLight,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  avatarText: {
+    fontSize: scaleSize(24),
+    fontWeight: '700',
+    color: FindMotherAccountColors.primary,
+  },
+  motherName: {
+    fontSize: FontSizes.subtitle,
+    fontWeight: '700',
+    color: FindMotherAccountColors.neutralDark,
+    lineHeight: FontSizes.subtitle * 1.25,
+  },
   phoneNumber: {
     fontSize: FontSizes.bodySmall,
     fontWeight: '400',
@@ -205,6 +275,11 @@ const styles = StyleSheet.create({
     backgroundColor: FindMotherAccountColors.primaryLight,
     borderRadius: BorderRadius.full,
     alignSelf: 'flex-start',
+  },
+  badgeText: {
+    fontSize: FontSizes.bodySmall,
+    fontWeight: '600',
+    color: FindMotherAccountColors.primary,
   },
   sendButtonContainer: {
     position: 'absolute',

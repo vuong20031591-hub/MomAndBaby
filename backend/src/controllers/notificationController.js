@@ -13,6 +13,8 @@ const { asyncHandler, APIError } = require('../middlewares/errorHandler');
  */
 exports.getNotifications = asyncHandler(async (req, res) => {
   const { page = 1, limit = 20, isRead } = req.query;
+  const pageNum = parseInt(page) || 1;
+  const limitNum = parseInt(limit) || 20;
 
   const query = { recipientId: req.userId };
 
@@ -21,13 +23,13 @@ exports.getNotifications = asyncHandler(async (req, res) => {
     query.isRead = isRead === 'true';
   }
 
-  const skip = (page - 1) * limit;
+  const skip = (pageNum - 1) * limitNum;
 
   const [notifications, total, unreadCount] = await Promise.all([
     Notification.find(query)
       .sort({ createdAt: -1 })
       .skip(skip)
-      .limit(parseInt(limit))
+      .limit(limitNum)
       .populate('senderId', 'name avatar role'),
     Notification.countDocuments(query),
     Notification.countDocuments({ recipientId: req.userId, isRead: false }),
@@ -39,10 +41,10 @@ exports.getNotifications = asyncHandler(async (req, res) => {
       notifications,
       unreadCount,
       pagination: {
-        page: parseInt(page),
-        limit: parseInt(limit),
+        page: pageNum,
+        limit: limitNum,
         total,
-        pages: Math.ceil(total / limit),
+        pages: Math.ceil(total / limitNum),
       },
     },
   });

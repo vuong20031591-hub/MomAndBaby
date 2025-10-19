@@ -3,8 +3,9 @@
  * Handle posts CRUD endpoints
  */
 
-const { Post, User } = require('../models');
+const { Post, User, Like, Relationship } = require('../models');
 const { asyncHandler, APIError } = require('../middlewares/errorHandler');
+const path = require('path');
 
 /**
  * @route   POST /api/posts
@@ -66,11 +67,36 @@ exports.getPosts = asyncHandler(async (req, res) => {
     // Not authenticated - only public posts
     query.visibility = 'public';
   } else {
-    // Authenticated - public + own posts
+    // ✅ Get user's family members to show family posts
+    const relationships = await Relationship.find({
+      $or: [
+        { motherId: req.userId, status: 'accepted' },
+        { familyId: req.userId, status: 'accepted' },
+      ],
+    }).select('motherId familyId');
+
+    // Extract all family member IDs (both mother and family)
+    const familyMemberIds = new Set();
+    relationships.forEach(rel => {
+      if (rel.motherId.toString() !== req.userId.toString()) {
+        familyMemberIds.add(rel.motherId.toString());
+      }
+      if (rel.familyId.toString() !== req.userId.toString()) {
+        familyMemberIds.add(rel.familyId.toString());
+      }
+    });
+
+    // Authenticated - show:
+    // 1. Public posts (all users)
+    // 2. Own posts (any visibility)
+    // 3. Family posts from connected family members
     query.$or = [
       { visibility: 'public' },
       { authorId: req.userId },
-      // TODO: Add family visibility logic
+      { 
+        visibility: 'family',
+        authorId: { $in: Array.from(familyMemberIds) },
+      },
     ];
   }
 
@@ -85,10 +111,33 @@ exports.getPosts = asyncHandler(async (req, res) => {
     Post.countDocuments(query),
   ]);
 
+  // ✅ Check if user liked/bookmarked each post (like getComments pattern)
+  let postsWithLikeStatus = posts;
+  if (req.userId) {
+    const postIds = posts.map(p => p._id);
+
+    const [userLikes, userBookmarks] = await Promise.all([
+      Like.find({
+        userId: req.userId,
+        targetType: 'post',
+        targetId: { $in: postIds },
+      }).select('targetId'),
+      // TODO: Add Bookmark model check if needed
+    ]);
+
+    const likedPostIds = new Set(userLikes.map(l => l.targetId.toString()));
+
+    postsWithLikeStatus = posts.map(post => ({
+      ...post.toObject(),
+      isLiked: likedPostIds.has(post._id.toString()),
+      isBookmarked: false, // TODO: Implement bookmark check
+    }));
+  }
+
   res.status(200).json({
     success: true,
     data: {
-      posts,
+      posts: postsWithLikeStatus,
       pagination: {
         page: parseInt(page),
         limit: parseInt(limit),
@@ -118,10 +167,25 @@ exports.getPost = asyncHandler(async (req, res) => {
     throw new APIError('Post not found', 404);
   }
 
+  // ✅ Check if user liked/bookmarked this post
+  let postData = post.toObject();
+  if (req.userId) {
+    const [userLike] = await Promise.all([
+      Like.findOne({
+        userId: req.userId,
+        targetType: 'post',
+        targetId: id,
+      }),
+    ]);
+
+    postData.isLiked = !!userLike;
+    postData.isBookmarked = false; // TODO: Implement
+  }
+
   res.status(200).json({
     success: true,
     data: {
-      post,
+      post: postData,
     },
   });
 });
@@ -244,5 +308,59 @@ exports.getUserPosts = asyncHandler(async (req, res) => {
       },
     },
   });
+});
+
+/**
+ * @route   POST /api/posts/upload-images
+ * @desc    Upload post images
+ * @access  Private
+ */
+exports.uploadImages = asyncHandler(async (req, res) => {
+  console.log('[PostController] Upload images request received');
+  console.log('[PostController] Files count:', req.files ? req.files.length : 0);
+  console.log('[PostController] User ID:', req.user?.id);
+
+  // Validate request
+  if (!req.files || req.files.length === 0) {
+    console.error('[PostController] No files in request');
+    throw new APIError('Không có ảnh nào được gửi lên', 400);
+  }
+
+  // Validate file count
+  if (req.files.length > 10) {
+    console.error('[PostController] Too many files:', req.files.length);
+    throw new APIError('Chỉ được tải lên tối đa 10 ảnh', 400);
+  }
+
+  try {
+    // Generate URLs for uploaded files
+    const baseUrl = `${req.protocol}://${req.get('host')}`;
+    console.log('[PostController] Base URL:', baseUrl);
+
+    const imageUrls = req.files.map((file, index) => {
+      console.log(`[PostController] Processing file ${index + 1}:`, {
+        filename: file.filename,
+        originalname: file.originalname,
+        size: file.size,
+        mimetype: file.mimetype
+      });
+
+      return `${baseUrl}/uploads/posts/${file.filename}`;
+    });
+
+    console.log('[PostController] Generated URLs:', imageUrls);
+
+    res.status(200).json({
+      success: true,
+      message: 'Tải ảnh lên thành công',
+      data: {
+        urls: imageUrls,
+        count: imageUrls.length,
+      },
+    });
+  } catch (error) {
+    console.error('[PostController] Error processing uploaded files:', error);
+    throw new APIError('Lỗi xử lý file ảnh', 500);
+  }
 });
 

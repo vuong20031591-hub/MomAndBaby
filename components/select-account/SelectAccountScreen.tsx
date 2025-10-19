@@ -4,9 +4,9 @@
  */
 
 import {
-  ACCOUNT_OPTIONS,
-  scaleSize,
-  SelectAccountColors
+    ACCOUNT_OPTIONS,
+    scaleSize,
+    SelectAccountColors
 } from '@/constants/select-account';
 import type { AccountType } from '@/types/select-account';
 import { saveUserRole } from '@/utils/role-storage';
@@ -15,12 +15,12 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import React, { Component } from 'react';
 import {
-  ScrollView,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+    ScrollView,
+    StatusBar,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
 } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { AccountCard } from './AccountCard';
@@ -48,11 +48,8 @@ export class SelectAccountScreen extends Component<{}, SelectAccountScreenState>
     // Save selected account type to AsyncStorage
     await saveUserRole(selectedAccount);
 
-    // Navigate to signup screen
-    router.push({
-      pathname: '/signup',
-      params: { role: selectedAccount }
-    });
+    // Navigate to login screen
+    router.push('/login');
   };
 
   render() {

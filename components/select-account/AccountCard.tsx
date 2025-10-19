@@ -5,6 +5,7 @@
 
 import { scaleSize, SelectAccountColors } from '@/constants/select-account';
 import type { AccountOption } from '@/types/select-account';
+import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
@@ -23,10 +24,17 @@ export class AccountCard extends React.PureComponent<AccountCardProps> {
 
     if (!isSelected) return null;
 
-    // Cả 2 cards đều có checkmark dạng rectangle trắng khi selected
+    // Checkmark icon tròn với gradient background và dấu tick trắng
     return (
       <Animated.View entering={ZoomIn.duration(200)} style={styles.checkmarkContainerBottom}>
-        <View style={styles.checkmarkRectangle} />
+        <LinearGradient
+          colors={[SelectAccountColors.gradient[0], SelectAccountColors.gradient[1]]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          style={styles.checkmarkCircle}
+        >
+          <Ionicons name="checkmark" size={scaleSize(18)} color={SelectAccountColors.white} />
+        </LinearGradient>
       </Animated.View>
     );
   }
@@ -202,16 +210,23 @@ const styles = StyleSheet.create({
   checkmarkContainerBottom: {
     position: 'absolute',
     bottom: scaleSize(16),
-    left: '50%',
-    transform: [{ translateX: -scaleSize(20) }],
-    width: scaleSize(40),
-    height: scaleSize(6),
-    backgroundColor: SelectAccountColors.white,
-    borderRadius: scaleSize(100),
+    right: scaleSize(16),
   },
-  checkmarkRectangle: {
-    width: '100%',
-    height: '100%',
+  checkmarkCircle: {
+    width: scaleSize(32),
+    height: scaleSize(32),
+    borderRadius: scaleSize(16),
+    alignItems: 'center',
+    justifyContent: 'center',
+    // Shadow cho depth
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
   },
 });
 
